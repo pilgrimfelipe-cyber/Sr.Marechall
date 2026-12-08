@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   ScrollView,
   View,
   Text,
@@ -7,6 +8,7 @@ import {
   StyleSheet,
   Platform,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -133,6 +135,19 @@ export default function DashboardScreen() {
 
   const hoje = formatDateBR(getTodayString());
 
+  // Mascote Sr.Marechal — animação leve de entrada (fade + escala).
+  // O vídeo animado (assets/videos/mascote-sr-marechal-animado.mp4) está no
+  // projeto para uso futuro; o projeto não tem expo-av/expo-video, então a
+  // tela usa a imagem estática do mascote aprovado, sem dependência nova.
+  const mascotOpacity = useRef(new Animated.Value(0)).current;
+  const mascotScale = useRef(new Animated.Value(0.92)).current;
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(mascotOpacity, { toValue: 1, duration: 600, useNativeDriver: true }),
+      Animated.spring(mascotScale, { toValue: 1, friction: 7, tension: 60, useNativeDriver: true }),
+    ]).start();
+  }, [mascotOpacity, mascotScale]);
+
   if (isLoading) {
     return (
       <View style={[s.center, { backgroundColor: colors.background }]}>
@@ -162,6 +177,19 @@ export default function DashboardScreen() {
       </LinearGradient>
 
       <ScrollView showsVerticalScrollIndicator={false}>
+        {/* Mascote Sr.Marechal */}
+        <Animated.View style={[s.mascotWrap, { opacity: mascotOpacity, transform: [{ scale: mascotScale }] }]}>
+          <View style={[s.mascotBadge, { backgroundColor: colors.card, borderColor: colors.primary + '40' }]}>
+            <Image
+              source={require('@/assets/images/mascote-sr-marechal.webp')}
+              style={s.mascotImage}
+              resizeMode="contain"
+              accessibilityLabel="Mascote Sr.Marechal"
+            />
+          </View>
+          <Text style={[s.mascotCaption, { color: colors.foreground }]}>Sr.Marechal</Text>
+          <Text style={[s.mascotSub, { color: colors.mutedForeground }]}>Seu companheiro de jornada</Text>
+        </Animated.View>
         <View style={s.actionRow}>
           <TouchableOpacity style={[s.emergencyButton, { backgroundColor: colors.destructive + '18', borderColor: colors.destructive + '50' }]} onPress={() => setShowEmergency(true)}>
             <Ionicons name="heart" size={17} color={colors.destructive} />
@@ -421,6 +449,19 @@ const s = StyleSheet.create({
   levelNum: { fontSize: 18, fontFamily: 'Inter_700Bold' },
   levelLabel: { fontSize: 9, fontFamily: 'Inter_600SemiBold', letterSpacing: 1 },
   actionRow: { flexDirection: 'row', gap: 9, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2 },
+  mascotWrap: { alignItems: 'center', paddingTop: 18, paddingBottom: 2, gap: 8 },
+  mascotBadge: {
+    width: 148,
+    height: 148,
+    borderRadius: 74,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  mascotImage: { width: 132, height: 132 },
+  mascotCaption: { fontSize: 16, fontFamily: 'Inter_700Bold' },
+  mascotSub: { fontSize: 12, fontFamily: 'Inter_400Regular' },
   emergencyButton: { flex: 1, minHeight: 42, borderRadius: 13, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   emergencyText: { fontSize: 12, fontFamily: 'Inter_600SemiBold' },
   searchButton: { minHeight: 42, paddingHorizontal: 13, borderRadius: 13, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
