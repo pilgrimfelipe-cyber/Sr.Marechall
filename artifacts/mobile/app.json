@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "android": {
+      "package": "com.srmarechal.app",
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+        "android.permission.RECEIVE_BOOT_COMPLETED"
+      ]
+    },
+    "experiments": {
+      "reactCompiler": true,
+      "typedRoutes": true
+    },
+    "icon": "./assets/images/icon.png",
+    "ios": {
+      "bundleIdentifier": "com.srmarechal.app",
+      "supportsTablet": false
+    },
+    "name": "Sr.Marechal",
+    "newArchEnabled": true,
+    "orientation": "portrait",
+    "plugins": [
+      [
+        "expo-router",
+        {}
+      ],
+      "expo-font",
+      "expo-web-browser",
+      "./plugins/with-sr-marechal-vpn.js"
+    ],
+    "scheme": "srmarechal",
+    "slug": "sr-marechal",
+    "splash": {
+      "backgroundColor": "#07070F",
+      "image": "./assets/images/icon.png",
+      "resizeMode": "contain"
+    },
+    "userInterfaceStyle": "automatic",
+    "version": "1.0.0",
+    "web": {
+      "favicon": "./assets/images/icon.png"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+kind = "mobile"
+previewPath = "/"
+title = "Sr.Marechal"
+description = "Sr.Marechal is an intelligent second-brain mobile app that serves as a personal life operating system. It features an AI assistant, smart dashboard, habit tracking, goal management, personal journaling with mood tracking, and a local VPN to block adult sites — all connected in a unified ecosystem that learns and adapts to the user."
+version = "1.0.0"
+id = "artifacts/mobile"
+router = "expo-domain"
+
+[[services]]
+name = "expo"
+ensurePreviewReachable = "/status"
+paths = [ "/" ]
+localPort = 18115
+
+[services.development]
+run = "pnpm --filter @srmarechal/mobile run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@srmarechal/mobile", "run", "build" ]
+run = [ "pnpm", "--filter", "@srmarechal/mobile", "run", "serve" ]
+
+[services.env]
+PORT = "18115"
+BASE_PATH = "/"

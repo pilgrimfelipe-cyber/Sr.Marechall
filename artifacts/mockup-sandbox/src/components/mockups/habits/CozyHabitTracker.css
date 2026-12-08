@@ -1,0 +1,59 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400&family=Space+Mono:wght@400;700&display=swap');
+
+:root {
+  --ch-bg: #f5f2eb;
+  --ch-ink: #2b2a26;
+  --ch-ink-muted: #5e5c54;
+  --ch-card: #fdfbf7;
+  
+  --ch-accent-red: #e07a5f;
+  --ch-accent-green: #81b29a;
+  --ch-accent-yellow: #f2cc8f;
+  --ch-accent-blue: #3d405b;
+}
+
+.cozy-habit-tracker {
+  font-family: 'DM Sans', sans-serif;
+  color: var(--ch-ink);
+  background-color: var(--ch-bg);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-image: url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+}
+
+.cozy-heading {
+  font-family: 'Fraunces', serif;
+}
+
+.cozy-mono {
+  font-family: 'Space Mono', monospace;
+}
+
+.cozy-card {
+  background-color: var(--ch-card);
+  border: 2px solid var(--ch-ink);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0px var(--ch-ink);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cozy-card:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0px var(--ch-ink);
+}
+
+.cozy-stat-card {
+  background-color: var(--ch-card);
+  border: 2px solid var(--ch-ink);
+  border-radius: 12px;
+  box-shadow: 3px 3px 0px var(--ch-ink);
+}
+
+.cozy-badge {
+  border: 2px solid var(--ch-ink);
+  border-radius: 999px;
+  font-family: 'Space Mono', monospace;
+  font-weight: 700;
+  box-shadow: 2px 2px 0px var(--ch-ink);
+}

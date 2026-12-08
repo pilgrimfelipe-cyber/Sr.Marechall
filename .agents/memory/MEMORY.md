@@ -1,0 +1,2 @@
+- [PureMind product direction](puremind-product-direction.md) — pt-BR defaults, dark premium theme, and preserve the existing UI when adding features.
+- [PureMind audit context](puremind-audit-context.md) — deployment was unavailable at audit time and the reported Expo Go SDK does not match SDK 54.

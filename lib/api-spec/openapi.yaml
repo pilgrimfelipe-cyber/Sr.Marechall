@@ -1,0 +1,500 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: admin
+    description: Operations restricted to the authorized administrator
+  - name: ai
+    description: Authenticated AI operations
+  - name: records
+    description: Private personal records owned by the signed-in user
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /admin/access:
+    get:
+      operationId: getAdminAccess
+      tags: [admin]
+      summary: Check whether the signed-in user is the authorized administrator
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Access role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAccess"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /admin/maintenance:
+    get:
+      operationId: getAdminMaintenance
+      tags: [admin]
+      summary: Read maintenance status
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Service status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaintenanceStatus"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Administrator access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /records:
+    get:
+      operationId: listPersonalRecords
+      tags: [records]
+      summary: List the signed-in user's personal records
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 120
+        - name: kind
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/PersonalRecordKind"
+      responses:
+        "200":
+          description: The user's records
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalRecordList"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      operationId: createPersonalRecord
+      tags: [records]
+      summary: Create a personal record
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PersonalRecordInput"
+      responses:
+        "201":
+          description: Created record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalRecord"
+        "400":
+          description: Invalid record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /records/{id}:
+    patch:
+      operationId: updatePersonalRecord
+      tags: [records]
+      summary: Update one of the signed-in user's records
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PersonalRecordUpdate"
+      responses:
+        "200":
+          description: Updated record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalRecord"
+        "400":
+          description: Invalid update
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Record not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    delete:
+      operationId: deletePersonalRecord
+      tags: [records]
+      summary: Delete one of the signed-in user's records
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Record deleted
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Record not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /ai/chat:
+    post:
+      operationId: streamAiChat
+      tags: [ai]
+      summary: Stream a Brazilian Portuguese AI response
+      description: The response is a server-sent event stream; the mobile client reads it with the Expo streaming fetch API.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiChatInput"
+      responses:
+        "200":
+          description: Server-sent events containing response chunks
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: AI request limit reached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /ai/analyze-image:
+    post:
+      operationId: analyzeAiImage
+      tags: [ai]
+      summary: Analyze a habit evidence image
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiImageAnalysisInput"
+      responses:
+        "200":
+          description: Short image observation in Brazilian Portuguese
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiImageAnalysis"
+        "400":
+          description: Invalid image
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: Image analysis unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: AI request limit reached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    ApiError:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+    AdminAccess:
+      type: object
+      properties:
+        isAdministrator:
+          type: boolean
+      required: [isAdministrator]
+    MaintenanceStatus:
+      type: object
+      properties:
+        service:
+          type: string
+        status:
+          type: string
+          enum: [online]
+        uptimeSeconds:
+          type: number
+          multipleOf: 1
+          minimum: 0
+        checkedAt:
+          type: string
+          format: date-time
+      required: [service, status, uptimeSeconds, checkedAt]
+    AiChatMessage:
+      type: object
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+          minLength: 1
+          maxLength: 8000
+      required: [role, content]
+    AiChatInput:
+      type: object
+      properties:
+        messages:
+          type: array
+          minItems: 1
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/AiChatMessage"
+        context:
+          type: string
+          maxLength: 12000
+        includePersonalContext:
+          type: boolean
+          default: false
+        filterContent:
+          type: boolean
+          default: false
+      required: [messages]
+    AiImageAnalysisInput:
+      type: object
+      properties:
+        imageDataUri:
+          type: string
+          maxLength: 12000000
+          pattern: "^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$"
+        habitName:
+          type: string
+          maxLength: 100
+      required: [imageDataUri]
+    AiImageAnalysis:
+      type: object
+      properties:
+        observation:
+          type: string
+      required: [observation]
+    PersonalRecordKind:
+      type: string
+      enum:
+        - task
+        - project
+        - event
+        - discipline
+        - study
+        - health
+        - memory
+    PersonalRecordStatus:
+      type: string
+      enum: [open, done, cancelled]
+    PersonalRecordInput:
+      type: object
+      properties:
+        kind:
+          $ref: "#/components/schemas/PersonalRecordKind"
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 5000
+        date:
+          type: string
+          format: date
+        amount:
+          type: string
+          pattern: "^\\d{1,10}(?:\\.\\d{1,2})?$"
+        category:
+          type: string
+          maxLength: 80
+        status:
+          $ref: "#/components/schemas/PersonalRecordStatus"
+        parentId:
+          type: string
+          maxLength: 80
+        goalId:
+          type: string
+          maxLength: 80
+        habitId:
+          type: string
+          maxLength: 80
+        tags:
+          type: array
+          maxItems: 15
+          items:
+            type: string
+            maxLength: 40
+      required: [kind, title]
+    PersonalRecordUpdate:
+      type: object
+      properties:
+        kind:
+          $ref: "#/components/schemas/PersonalRecordKind"
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 5000
+        date:
+          type:
+            - string
+            - "null"
+          format: date
+        amount:
+          type: string
+          pattern: "^\\d{1,10}(?:\\.\\d{1,2})?$"
+        category:
+          type: string
+          maxLength: 80
+        status:
+          $ref: "#/components/schemas/PersonalRecordStatus"
+        parentId:
+          type: string
+          maxLength: 80
+        goalId:
+          type: string
+          maxLength: 80
+        habitId:
+          type: string
+          maxLength: 80
+        tags:
+          type: array
+          maxItems: 15
+          items:
+            type: string
+            maxLength: 40
+    PersonalRecord:
+      allOf:
+        - $ref: "#/components/schemas/PersonalRecordInput"
+        - type: object
+          properties:
+            id:
+              type: string
+            status:
+              $ref: "#/components/schemas/PersonalRecordStatus"
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+          required: [id, createdAt, updatedAt]
+    PersonalRecordList:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/PersonalRecord"
+      required: [records]
+

@@ -1,0 +1,213 @@
+PUREMIND — ESPECIFICAÇÃO PARA A VERSÃO FINAL
+
+Quero finalizar o aplicativo PureMind usando o projeto atual como base. Antes de alterar qualquer código, inspecione toda a estrutura do projeto, identifique a tecnologia usada, as telas existentes, os componentes reutilizados, as rotas, a persistência de dados e as integrações já configuradas.
+
+REGRA PRINCIPAL: não reconstrua o aplicativo do zero e não remova funcionalidades que já funcionam. Faça primeiro um diagnóstico e apresente um plano de implementação. Preserve o código existente sempre que possível, evite duplicar telas e componentes e faça alterações incrementais.
+
+1. Identidade e experiência
+
+- Nome: PureMind.
+- Objetivo: ajudar o usuário a recuperar o controle do tempo, desenvolver disciplina, reduzir comportamentos compulsivos e evoluir pessoalmente.
+- Criar uma interface moderna, consistente, acessível e responsiva.
+- Usar como referências de experiência a organização visual do Nubank, a progressão motivadora do Duolingo e a simplicidade dos aplicativos de bem-estar.
+- Padronizar cores, tipografia, espaçamentos, cartões, botões, ícones e estados de interação.
+- Avaliar a identidade visual planejada com azul-escuro como base e lilás/rosa como cores de destaque. Não misturar estilos sem uma regra visual definida.
+- Manter a navegação atual: Início, IA, Hábitos, Diário e Mais, se essas rotas já estiverem implementadas.
+
+2. Tela inicial
+
+Preservar e aperfeiçoar os elementos existentes:
+
+- Saudação, data e nível do usuário.
+- Botão Modo Emergência.
+- Pesquisa.
+- Resumo de hábitos concluídos, metas, humor e XP.
+- Hábitos do dia.
+- Metas ativas e progresso.
+- Navegação inferior.
+
+Todos os indicadores devem refletir dados reais. Não utilizar números estáticos para simular progresso. Criar estados vazios, mensagens de erro e carregamento quando necessário.
+
+3. Hábitos e metas
+
+- Permitir criar, editar, concluir e excluir hábitos.
+- Suportar frequência diária e, se viável na arquitetura atual, frequências personalizadas.
+- Registrar datas de conclusão e sequências.
+- Permitir criar metas com título, prazo, categoria e progresso.
+- Manter os dados após fechar e reabrir o aplicativo.
+- Evitar duplicação de conclusões no mesmo período.
+- Conectar hábitos e metas ao XP, aos relatórios e ao Sistema Comodoro, conforme regras definidas.
+- Incluir confirmação antes de exclusões importantes.
+
+4. Sistema Comodoro
+
+Criar ou concluir o Sistema Comodoro como painel central de evolução pessoal, integrando:
+
+- Dias Protegidos.
+- Tempo recuperado.
+- Evolução intelectual.
+- Evolução física.
+- Hábitos, metas, missões e conquistas.
+- Histórico, gráficos e marcos pessoais.
+
+Os dados devem vir dos registros do usuário. Não inventar resultados ou exibir estatísticas fixas. Explicar como o tempo recuperado é calculado e permitir ajustar a estimativa usada.
+
+5. Dias Protegidos e recuperação de tempo
+
+- Permitir definir qual comportamento o usuário deseja reduzir ou evitar, com privacidade.
+- Registrar períodos protegidos e histórico.
+- Exibir sequências e marcos sem tratar uma recaída como fracasso total.
+- Se houver uma recaída, preservar o histórico anterior e permitir reiniciar a contagem atual.
+- Calcular o tempo recuperado a partir de uma estimativa configurável pelo usuário.
+- Exibir resumos diários, semanais e mensais.
+- Diferenciar claramente estimativas de medições reais.
+
+6. Evolução intelectual e física
+
+Evolução intelectual:
+
+- Registrar leitura, estudo, livros e outras atividades de aprendizado.
+- Permitir metas, como ler 12 livros no ano.
+- Mostrar progresso e histórico.
+
+Evolução física:
+
+- Registrar exercícios e atividades físicas.
+- Permitir metas de frequência e acompanhar consistência.
+- Mostrar progresso semanal e mensal.
+
+Essas áreas devem alimentar o Sistema Comodoro sem duplicar registros.
+
+7. Mapa de Gatilhos
+
+- Permitir registrar situações, horários, emoções, locais ou acontecimentos associados a impulsos.
+- Permitir adicionar observações e consultar o histórico.
+- Ajudar o usuário a reconhecer padrões e preparar respostas alternativas.
+- Não apresentar correlações como certezas clínicas.
+- Tratar esses registros como dados pessoais e proteger sua privacidade.
+
+8. Escudo de Emergência
+
+Implementar ou finalizar um fluxo acessível rapidamente pela tela inicial:
+
+- Durações disponíveis: 15, 30, 60 e 180 minutos.
+- Orientações curtas e práticas para atravessar um impulso.
+- Exercícios de respiração, mudança de ambiente, afastamento do gatilho e contato com alguém de confiança.
+- Acesso à IA de apoio, quando disponível.
+- Indicação do tempo restante e possibilidade de encerrar a sessão.
+- Se houver bloqueios de aplicativos, explicar quais estão efetivamente ativos e quais dependem de permissões ou suporte do dispositivo.
+
+Não afirmar que um aplicativo ou site está bloqueado se a plataforma não tiver realmente aplicado o bloqueio.
+
+9. Proteção contra acessos impulsivos
+
+Planejar três níveis:
+
+- Low: proteção leve.
+- Mid: proteção intermediária.
+- Hard: proteção mais restritiva.
+
+As regras específicas devem ser apresentadas ao usuário antes de ativar cada nível.
+
+Incluir, conforme a viabilidade técnica:
+
+- Etapa de reflexão de 500 palavras antes de um desbloqueio.
+- Opção de contato de confiança, mediante consentimento e configuração explícita.
+- Opção de restrição noturna de redes sociais.
+- Configuração clara dos horários e aplicativos abrangidos.
+- Informações sobre permissões, limitações e maneiras legítimas de desativar a proteção.
+
+Verifique a tecnologia atual e as APIs disponíveis antes de prometer bloqueio real de aplicativos. Recursos de bloqueio no sistema operacional podem exigir desenvolvimento nativo e permissões especiais. Não simular um bloqueio real com apenas uma tela ou temporizador.
+
+10. IA de apoio
+
+- Integrar a IA por meio de uma arquitetura segura.
+- Não colocar chaves secretas diretamente no código do aplicativo.
+- Apresentar apoio acolhedor, objetivo e sem julgamentos.
+- Ajudar a identificar gatilhos e escolher uma próxima ação.
+- Em situações de risco imediato, orientar a procurar ajuda humana e serviços de emergência apropriados.
+- Não se apresentar como terapeuta nem substituir atendimento profissional.
+- Implementar estados de carregamento, erros, indisponibilidade e limites de uso.
+- Informar o usuário sobre o tratamento dos dados enviados à IA.
+
+11. Missões, conquistas, XP e níveis
+
+- Criar missões diárias e semanais ligadas a ações concretas.
+- Criar conquistas com critérios verificáveis.
+- Calcular XP a partir de ações registradas.
+- Definir regras consistentes de progressão entre níveis.
+- Impedir que a mesma ação gere recompensas duplicadas indevidamente.
+- Permitir consultar conquistas desbloqueadas e próximas metas.
+- Usar feedback visual positivo, sem punição humilhante ou pressão excessiva.
+
+12. Diário, humor e identidade
+
+Diário:
+
+- Criar, editar e consultar registros.
+- Salvar datas e horários.
+- Proteger o conteúdo pessoal.
+
+Humor:
+
+- Permitir registrar o estado emocional.
+- Exibir histórico e tendências sem fazer diagnósticos.
+
+Identidade:
+
+- Permitir registrar valores, motivos e objetivos pessoais.
+- Ajudar o usuário a refletir sobre quem deseja se tornar.
+- Manter essa área ligada à evolução pessoal, sem mensagens de culpa.
+
+13. Relatórios
+
+Criar relatórios úteis que integrem:
+
+- Hábitos concluídos.
+- Metas e missões.
+- XP e níveis.
+- Dias Protegidos.
+- Tempo recuperado estimado.
+- Atividades intelectuais e físicas.
+- Registros de humor.
+
+Permitir períodos diários, semanais e mensais quando aplicável. Todos os gráficos devem ser calculados a partir dos dados reais e apresentar estados vazios quando ainda não houver registros suficientes.
+
+14. Persistência, segurança e qualidade
+
+- Identificar a solução de armazenamento já existente e preservá-la se for adequada.
+- Garantir que os dados não desapareçam ao atualizar ou reabrir o app.
+- Verificar sincronização entre dispositivos caso exista conta e backend.
+- Não expor credenciais, tokens ou chaves de API.
+- Tratar erros de rede e indisponibilidade de serviços.
+- Implementar validação dos formulários e confirmações necessárias.
+- Revisar acessibilidade, contraste, navegação por teclado quando aplicável e adaptação a diferentes telas.
+- Não coletar dados desnecessários.
+- Se houver contas, oferecer formas claras de encerrar sessão e solicitar exclusão de dados.
+
+15. Processo obrigatório de desenvolvimento
+
+ETAPA 1 — Auditoria:
+Liste as telas, rotas, componentes, funcionalidades existentes, integrações, armazenamento e erros encontrados. Classifique cada recurso como funcionando, parcialmente implementado, ausente ou com falha.
+
+ETAPA 2 — Plano:
+Apresente as alterações por prioridade, começando por corrigir problemas e garantir a persistência dos dados. Identifique quais funções exigem backend, IA externa ou desenvolvimento nativo.
+
+ETAPA 3 — Implementação incremental:
+Trabalhe em pequenas etapas, preservando as funções existentes. Evite reescrever todo o projeto de uma vez. Não substitua recursos funcionais por protótipos visuais.
+
+ETAPA 4 — Testes:
+Teste navegação, formulários, conclusão de hábitos, metas, XP, persistência, erros e adaptação da interface. Informe o que foi testado e o resultado.
+
+ETAPA 5 — Preparação para publicação:
+Liste as tarefas restantes, variáveis de ambiente necessárias, serviços externos, permissões, custos potenciais e limitações da plataforma.
+
+Ao terminar a auditoria, apresente um relatório objetivo com:
+
+1. O que já funciona.
+2. O que existe parcialmente.
+3. O que ainda não foi implementado.
+4. O que está quebrado.
+5. A primeira etapa segura de implementação.
+
+Não declare o PureMind pronto para produção sem testes reais. Não invente funcionalidades, resultados de testes ou integrações que não estejam efetivamente implementados.
