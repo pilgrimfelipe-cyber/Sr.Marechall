@@ -168,4 +168,3 @@ export type ListPersonalRecordsParams = {
 q?: string;
 kind?: PersonalRecordKind;
 };
-

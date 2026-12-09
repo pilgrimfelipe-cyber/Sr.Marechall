@@ -32,24 +32,32 @@ object Dns {
     buffer.short // anCount
     buffer.short // nsCount
     buffer.short // arCount
-    // Só tratamos consultas padrão (QR=0) com exatamente 1 pergunta.
-    if (flags and 0x8000 != 0 || qdCount != 1) return null
+    // Só tratamos consultas DNS padrão (QR=0, opcode=QUERY) com uma pergunta.
+    if (flags and 0x8000 != 0 || flags and 0x7800 != 0 || qdCount != 1) return null
     val labels = mutableListOf<String>()
     var pos = 12
+    var nameLength = 0
     while (pos < payload.size) {
       val len = payload[pos].toInt() and 0xFF
-      if (len == 0) {
-        pos += 1
-        break
-      }
+      pos += 1
+      if (len == 0) break
       // Ponteiros de compressão (0xC0..) não são esperados numa pergunta.
-      if (len and 0xC0 != 0) return null
-      if (pos + 1 + len > payload.size) return null
-      labels += String(payload, pos + 1, len, Charsets.US_ASCII)
-      pos += 1 + len
+      if (len and 0xC0 != 0 || len > 63 || pos + len > payload.size) return null
+      // Hostnames internacionais chegam em IDNA/Punycode; bytes fora do
+      // intervalo imprimível ASCII não são aceitos como nome de domínio.
+      for (index in pos until pos + len) {
+        val value = payload[index].toInt() and 0xFF
+        if (value !in 0x21..0x7E) return null
+      }
+      nameLength += len + if (labels.isEmpty()) 0 else 1
+      if (nameLength > 253) return null
+      labels += String(payload, pos, len, Charsets.US_ASCII)
+      pos += len
     }
-    if (pos + 4 > payload.size) return null
+    if (labels.isEmpty() || pos + 4 > payload.size) return null
     val qtype = ((payload[pos].toInt() and 0xFF) shl 8) or (payload[pos + 1].toInt() and 0xFF)
+    val qclass = ((payload[pos + 2].toInt() and 0xFF) shl 8) or (payload[pos + 3].toInt() and 0xFF)
+    if (qclass != 1) return null // somente IN (Internet)
     val questionLength = (pos + 4) - 12
     return Query(transactionId, labels.joinToString("."), qtype, questionLength)
   }
@@ -66,6 +74,48 @@ object Dns {
     out.putShort(0) // ARCOUNT
     out.put(question)
     return out.array()
+  }
+
+  /**
+   * Monta uma resposta DNS com um registro CNAME (TYPE=5) apontando a
+   * pergunta original para [target]. É o mecanismo padrão de SafeSearch
+   * por DNS: o resolvedor do sistema recebe o CNAME, consulta o destino
+   * (ex.: forcesafesearch.google.com) e o buscador responde já em modo
+   * seguro. Só a pergunta original é copiada; o nome do destino é
+   * codificado em rótulos e o NAME da resposta é um ponteiro (0xC00C)
+   * para a pergunta, como em qualquer resposta DNS comprimida.
+   */
+  fun buildCnameResponse(payload: ByteArray, query: Query, target: String): ByteArray {
+    val question = payload.copyOfRange(12, 12 + query.questionLength)
+    val targetBytes = encodeName(target)
+    // Resposta: ponteiro (2) + TYPE (2) + CLASS (2) + TTL (4) + RDLENGTH (2) + RDATA.
+    val answerSize = 2 + 2 + 2 + 4 + 2 + targetBytes.size
+    val out = ByteBuffer.allocate(12 + question.size + answerSize).order(ByteOrder.BIG_ENDIAN)
+    out.putShort(query.transactionId.toShort())
+    out.putShort(0x8180.toShort()) // resposta, sem erro
+    out.putShort(1) // QDCOUNT
+    out.putShort(1) // ANCOUNT
+    out.putShort(0) // NSCOUNT
+    out.putShort(0) // ARCOUNT
+    out.put(question)
+    out.putShort(0xC00C.toShort()) // NAME: ponteiro para o nome da pergunta
+    out.putShort(5) // TYPE CNAME
+    out.putShort(1) // CLASS IN
+    out.putInt(300) // TTL (s)
+    out.putShort(targetBytes.size.toShort())
+    out.put(targetBytes)
+    return out.array()
+  }
+
+  /** Codifica um nome de host em rótulos DNS (comprimento + bytes, terminado em 0). */
+  fun encodeName(host: String): ByteArray {
+    val bytes = mutableListOf<Byte>()
+    for (label in host.split(".")) {
+      bytes.add(label.length.toByte())
+      label.toByteArray(Charsets.US_ASCII).forEach { bytes.add(it) }
+    }
+    bytes.add(0)
+    return bytes.toByteArray()
   }
 
   /**
@@ -94,6 +144,8 @@ object Dns {
     if (transactionId != query.transactionId) return false
     val flags = buffer.short.toInt() and 0xFFFF
     if (flags and 0x8000 == 0) return false // QR=0: não é uma resposta
+    if (flags and 0x0200 != 0) return false // TC=1: não há fallback TCP neste serviço
+    if (flags and 0x7800 != 0) return false // opcode inesperado
     val qdCount = buffer.short.toInt() and 0xFFFF
     if (qdCount != 1) return false
     if (12 + query.questionLength > response.size) return false
@@ -123,15 +175,17 @@ object Dns {
    * opcional e válido para IPv4 (RFC 768).
    */
   fun buildUdpReply(request: ByteArray, dnsPayload: ByteArray): ByteArray? {
-    if (request.size < 28) return null
+    if (request.size < 28 || (request[0].toInt() and 0xF0) != 0x40) return null
     val ihl = (request[0].toInt() and 0x0F) * 4
-    // O cabeçalho IPv4 de saída tem sempre 20 bytes (sem opções). O
-    // comprimento total precisa usar esse tamanho real: usar o IHL original
-    // aqui inflaria o campo quando o pacote de entrada trouxesse opções IP
-    // (o buffer ficaria maior que o conteúdo real). Pacotes com IHL != 5
-    // (20 bytes) são rejeitados explicitamente.
-    if (ihl != 20 || request.size < ihl + 8) return null
+    if (ihl < 20 || ihl > 60 || request.size < ihl + 8) return null
+    val requestLength = ((request[2].toInt() and 0xFF) shl 8) or (request[3].toInt() and 0xFF)
+    if (requestLength < ihl + 8 || requestLength > request.size) return null
+    val fragmentField = ((request[6].toInt() and 0xFF) shl 8) or (request[7].toInt() and 0xFF)
+    if (fragmentField and 0x3FFF != 0) return null
+    val requestUdpLength = ((request[ihl + 4].toInt() and 0xFF) shl 8) or (request[ihl + 5].toInt() and 0xFF)
+    if (requestUdpLength < 8 || ihl + requestUdpLength > requestLength) return null
     val totalLength = 20 + 8 + dnsPayload.size
+    if (totalLength > 0xFFFF) return null
     val out = ByteArray(totalLength)
     // Cabeçalho IPv4 (20 bytes).
     out[0] = 0x45

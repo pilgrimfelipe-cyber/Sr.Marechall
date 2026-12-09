@@ -9,12 +9,18 @@ import {
   Modal,
   TextInput,
   Switch,
+  Image,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
+import { MarechalImage } from '@/components/MarechalImage';
 import { useApp } from '@/context/AppContext';
 import { useAuth, useClerk } from '@clerk/expo';
 import { useRouter } from 'expo-router';
@@ -23,6 +29,17 @@ import { shiftDateKey, toLocalDateKey } from '@/utils/locale';
 
 // Dias da semana em pt-BR (começando na segunda-feira)
 const DIAS_SEMANA = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+
+// ─── Paleta Gamer Discipline UI (hex diretos — os tokens ainda não
+// existem em constants/colors.ts) ────────────────────────────────────────────
+const GAMER = {
+  pink: '#FF5E7E',
+  violet: '#6C5CE7',
+  cyan: '#00D2FF',
+  green: '#10B981',
+  gold: '#F5B841',
+  card: '#171B34',
+} as const;
 
 export default function MoreScreen() {
   const colors = useColors();
@@ -38,12 +55,14 @@ export default function MoreScreen() {
     updateProfile,
     getLevel,
     getTotalXP,
+    getComodoroStats,
     getHabitsCompletedToday,
     getAchievements,
   } = useApp();
 
   const [editName, setEditName] = useState(false);
   const [nameInput, setNameInput] = useState(profile.name);
+  const [savingPhoto, setSavingPhoto] = useState(false);
   const [isAdministrator, setAdministrator] = useState(false);
 
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
@@ -54,9 +73,13 @@ export default function MoreScreen() {
   const completedGoals = goals.filter((g) => g.completed);
   const maxStreak = Math.max(...habits.map((h) => h.streak), 0);
   const todayComplete = getHabitsCompletedToday();
+  // Dias limpos seguidos do Comodoro (dado real). O app não tem
+  // ranking/placar — a 3ª coluna das estatísticas mostra o Nível.
+  const cleanDays = getComodoroStats().currentStreak;
   const successColor = colors.success;
   const warningColor = colors.warning;
   const achievements = getAchievements();
+  const unlockedAchievements = achievements.filter((a) => a.unlocked).length;
   useEffect(() => {
     let active = true;
     (async () => {
@@ -79,43 +102,219 @@ export default function MoreScreen() {
     setEditName(false);
   };
 
+  // ── Foto de perfil ──────────────────────────────────────────────────────
+  // A foto é copiada para o armazenamento do app (mesmo padrão das
+  // evidências de hábito) para não se perder quando o cache do sistema
+  // for limpo; só o caminho local fica salvo no perfil (AsyncStorage).
+  const saveProfilePhoto = async (uri: string) => {
+    setSavingPhoto(true);
+    try {
+      let storedUri = uri;
+      if (FileSystem.documentDirectory) {
+        const directory = `${FileSystem.documentDirectory}srmarechal-perfil/`;
+        const dirInfo = await FileSystem.getInfoAsync(directory);
+        if (!dirInfo.exists) {
+          await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+        }
+        const ext = uri.split('.').pop()?.split('?')[0] ?? 'jpg';
+        storedUri = `${directory}foto-perfil-${Date.now()}.${ext.replace(/[^a-zA-Z0-9]/g, '') || 'jpg'}`;
+        await FileSystem.copyAsync({ from: uri, to: storedUri });
+      }
+      const oldUri = profile.photoUri;
+      updateProfile({ photoUri: storedUri });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (oldUri && oldUri !== storedUri) {
+        void FileSystem.deleteAsync(oldUri, { idempotent: true }).catch(() => {});
+      }
+    } catch {
+      Alert.alert('Não foi possível salvar', 'A foto não foi copiada para o armazenamento do aplicativo.');
+    } finally {
+      setSavingPhoto(false);
+    }
+  };
+
+  const pickPhotoFromGallery = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permissão necessária', 'Precisamos de acesso à galeria para escolher sua foto.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.8,
+      allowsEditing: true,
+      aspect: [1, 1],
+    });
+    if (!result.canceled && result.assets[0]) {
+      await saveProfilePhoto(result.assets[0].uri);
+    }
+  };
+
+  const takeProfilePhoto = async () => {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permissão necessária', 'Precisamos de acesso à câmera para tirar sua foto.');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      quality: 0.8,
+      allowsEditing: true,
+      aspect: [1, 1],
+    });
+    if (!result.canceled && result.assets[0]) {
+      await saveProfilePhoto(result.assets[0].uri);
+    }
+  };
+
+  const removeProfilePhoto = () => {
+    const oldUri = profile.photoUri;
+    updateProfile({ photoUri: undefined });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (oldUri) {
+      void FileSystem.deleteAsync(oldUri, { idempotent: true }).catch(() => {});
+    }
+  };
+
+  const handlePhotoPress = () => {
+    Alert.alert(
+      'Foto de perfil',
+      'Como você quer colocar sua foto?',
+      [
+        { text: 'Tirar foto', onPress: () => void takeProfilePhoto() },
+        { text: 'Escolher da galeria', onPress: () => void pickPhotoFromGallery() },
+        ...(profile.photoUri
+          ? [{ text: 'Remover foto', style: 'destructive' as const, onPress: removeProfilePhoto }]
+          : []),
+        { text: 'Cancelar', style: 'cancel' as const },
+      ],
+    );
+  };
+
   return (
     <View style={[s.root, { backgroundColor: colors.background }]}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: Platform.OS === 'web' ? 34 : insets.bottom + 100 }}
+        contentContainerStyle={{ paddingBottom: Platform.OS === 'web' ? 110 : insets.bottom + 100 }}
       >
-        {/* Cabeçalho de perfil com gradiente */}
+        {/* Cabeçalho de perfil — banner em gradiente Gamer (#FF5E7E →
+            #6C5CE7 → #00D2FF). A foto e o Marechal sobrepõem a borda
+            inferior do banner; o Marechal flutua sem parar (popOut). */}
         <LinearGradient
-          colors={[colors.primary + '30', colors.background]}
+          colors={[GAMER.pink, GAMER.violet, GAMER.cyan]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
           style={[s.profileGrad, { paddingTop: topPad + 16 }]}
         >
-          <View style={[s.avatar, { backgroundColor: colors.primary + '25', borderColor: colors.primary + '60' }]}>
-            <Text style={[s.avatarLetter, { color: colors.primary }]}>
-              {profile.name.charAt(0).toUpperCase()}
-            </Text>
+          <View style={s.nameRow}>
+            <Text style={s.profileName}>{profile.name}</Text>
+            <TouchableOpacity onPress={() => { setNameInput(profile.name); setEditName(true); }} hitSlop={8}>
+              <Ionicons name="pencil-outline" size={18} color="rgba(255,255,255,0.85)" />
+            </TouchableOpacity>
           </View>
-          <View style={s.profileInfo}>
-            <View style={s.nameRow}>
-              <Text style={[s.profileName, { color: colors.foreground }]}>{profile.name}</Text>
-              <TouchableOpacity onPress={() => { setNameInput(profile.name); setEditName(true); }} hitSlop={8}>
-                <Ionicons name="pencil-outline" size={18} color={colors.mutedForeground} />
-              </TouchableOpacity>
+          <View style={s.levelRow}>
+            <View style={s.levelBadge}>
+              <Ionicons name="star" size={12} color={GAMER.gold} />
+              <Text style={s.levelText}>Nível {level}</Text>
             </View>
-            <View style={s.levelRow}>
-              <View style={[s.levelBadge, { backgroundColor: colors.primary + '20', borderColor: colors.primary + '50' }]}>
-                <Ionicons name="star" size={12} color={colors.primary} />
-                <Text style={[s.levelText, { color: colors.primary }]}>Nível {level}</Text>
-              </View>
-              <Text style={[s.xpText, { color: colors.mutedForeground }]}>{xp} XP</Text>
+            <Text style={s.xpText}>{xp} XP</Text>
+          </View>
+          {/* Barra de progresso XP */}
+          <View style={s.xpTrack}>
+            <View style={[s.xpFill, { width: `${xpProgress}%` as any }]} />
+          </View>
+          <Text style={s.xpSub}>{100 - (xp % 100)} XP para Nível {level + 1}</Text>
+          <View style={s.pills}>
+            <View style={s.pill}>
+              <Ionicons name="flame" size={12} color={GAMER.gold} />
+              <Text style={s.pillText}>{maxStreak}d de sequência</Text>
             </View>
-            {/* Barra de progresso XP */}
-            <View style={[s.xpTrack, { backgroundColor: colors.muted }]}>
-              <View style={[s.xpFill, { backgroundColor: colors.primary, width: `${xpProgress}%` as any }]} />
+            <View style={s.pill}>
+              <Ionicons name="trophy" size={12} color={GAMER.gold} />
+              <Text style={s.pillText}>{unlockedAchievements} conquistas</Text>
             </View>
-            <Text style={[s.xpSub, { color: colors.mutedForeground }]}>{100 - (xp % 100)} XP para Nível {level + 1}</Text>
+            <View style={s.pill}>
+              <Ionicons name="checkmark-circle" size={12} color={GAMER.gold} />
+              <Text style={s.pillText}>{todayComplete}/{habits.length} hoje</Text>
+            </View>
           </View>
         </LinearGradient>
+
+        {/* Foto de perfil e Marechal sobrepostos ao banner */}
+        <View style={s.overlapRow}>
+          <View style={s.avatarWrap}>
+            <TouchableOpacity
+              style={[s.avatar, { backgroundColor: GAMER.card, borderColor: '#FFFFFF' }]}
+              onPress={handlePhotoPress}
+              accessibilityLabel="Foto de perfil — toque para trocar"
+              activeOpacity={0.8}
+            >
+              {profile.photoUri ? (
+                <Image source={{ uri: profile.photoUri }} style={s.avatarPhoto} resizeMode="cover" />
+              ) : (
+                <Text style={[s.avatarLetter, { color: '#FFFFFF' }]}>
+                  {profile.name.charAt(0).toUpperCase()}
+                </Text>
+              )}
+              <View style={[s.avatarCameraBadge, { backgroundColor: GAMER.violet }]}>
+                {savingPhoto ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Ionicons name="camera" size={14} color="#FFFFFF" />
+                )}
+              </View>
+            </TouchableOpacity>
+          </View>
+          <MarechalImage pose="sorrindo" size={96} popOut />
+        </View>
+        <Text style={[s.avatarHint, { color: colors.mutedForeground }]}>Toque na foto para trocar</Text>
+
+        {/* Estatísticas em 3 colunas — dados reais, nada inventado */}
+        <View style={[s.statsCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={s.statCol}>
+            <Text style={[s.statValue, { color: colors.foreground }]}>{cleanDays}</Text>
+            <Text style={[s.statLabel, { color: colors.mutedForeground }]}>Dias Limpos</Text>
+          </View>
+          <View style={[s.statDiv, { backgroundColor: colors.border }]} />
+          <View style={s.statCol}>
+            <Text style={[s.statValue, { color: colors.foreground }]}>{xp}</Text>
+            <Text style={[s.statLabel, { color: colors.mutedForeground }]}>XP Total</Text>
+          </View>
+          <View style={[s.statDiv, { backgroundColor: colors.border }]} />
+          <View style={s.statCol}>
+            <Text style={[s.statValue, { color: colors.foreground }]}>{level}</Text>
+            <Text style={[s.statLabel, { color: colors.mutedForeground }]}>Nível</Text>
+          </View>
+        </View>
+
+        {/* Checklist de hábitos com XP à direita (10 XP por dia
+            concluído, a mesma conta do XP total) */}
+        <Text style={[s.sectionTitle, { color: colors.foreground }]}>Seus Hábitos</Text>
+        <View style={[s.habitList, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          {habits.length === 0 ? (
+            <Text style={[s.habitEmpty, { color: colors.mutedForeground }]}>Nenhum hábito ainda.</Text>
+          ) : (
+            habits.map((habit) => (
+              <TouchableOpacity
+                key={habit.id}
+                style={s.habitRow}
+                onPress={() => router.push('/(tabs)/habits' as any)}
+                activeOpacity={0.7}
+              >
+                <View style={[s.habitIcon, { backgroundColor: colors.primary + '20' }]}>
+                  <Ionicons name={habit.icon as any} size={18} color={colors.primary} />
+                </View>
+                <Text style={[s.habitName, { color: colors.foreground }]} numberOfLines={1}>{habit.name}</Text>
+                {habit.streak > 0 && (
+                  <Text style={[s.habitStreak, { color: colors.mutedForeground }]}>{habit.streak}d</Text>
+                )}
+                <View style={s.habitXp}>
+                  <Text style={s.habitXpText}>+{habit.completedDates.length * 10} XP</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={15} color={colors.mutedForeground} />
+              </TouchableOpacity>
+            ))
+          )}
+        </View>
 
         {/* Estatísticas */}
         <Text style={[s.sectionTitle, { color: colors.foreground }]}>Resumo</Text>
@@ -187,6 +386,9 @@ export default function MoreScreen() {
         <Text style={[s.sectionTitle, { color: colors.foreground }]}>Ferramentas</Text>
         <View style={s.toolsGrid}>
           {[
+            // Hábitos e Diário não aparecem no dock — ficam aqui, em Perfil.
+            { title: 'Hábitos', icon: 'checkmark-circle-outline', path: '/(tabs)/habits' },
+            { title: 'Diário', icon: 'book-outline', path: '/(tabs)/journal' },
             { title: 'Organização pessoal', icon: 'list-outline', path: '/organizer' },
             { title: 'Pesquisa universal', icon: 'search', path: '/search' },
             { title: 'Linha do tempo', icon: 'time-outline', path: '/timeline' },
@@ -297,19 +499,39 @@ function StatCard({
 
 const s = StyleSheet.create({
   root: { flex: 1 },
-  profileGrad: { paddingHorizontal: 20, paddingBottom: 24, alignItems: 'center', gap: 14 },
-  avatar: { width: 80, height: 80, borderRadius: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
+  profileGrad: { paddingHorizontal: 20, paddingBottom: 64, alignItems: 'center', gap: 10 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 4 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(13,16,33,0.35)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20 },
+  pillText: { fontSize: 12, fontFamily: 'Inter_600SemiBold', color: '#FFFFFF' },
+  overlapRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-start', gap: 20 },
+  avatarWrap: { marginTop: -48 },
+  avatar: { width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 3, overflow: 'hidden' },
+  avatarPhoto: { width: 88, height: 88, borderRadius: 44 },
+  avatarCameraBadge: { position: 'absolute', bottom: 0, right: 0, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  avatarHint: { fontSize: 11, fontFamily: 'Inter_400Regular', marginTop: 8, textAlign: 'center' },
   avatarLetter: { fontSize: 34, fontFamily: 'Inter_700Bold' },
-  profileInfo: { alignItems: 'center', gap: 8, width: '100%' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  profileName: { fontSize: 22, fontFamily: 'Inter_700Bold' },
+  profileName: { fontSize: 24, fontFamily: 'Inter_700Bold', color: '#FFFFFF' },
   levelRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  levelBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, borderWidth: 1 },
-  levelText: { fontSize: 13, fontFamily: 'Inter_600SemiBold' },
-  xpText: { fontSize: 13, fontFamily: 'Inter_400Regular' },
-  xpTrack: { width: '80%', height: 6, borderRadius: 3, overflow: 'hidden' },
-  xpFill: { height: 6, borderRadius: 3 },
-  xpSub: { fontSize: 12, fontFamily: 'Inter_400Regular' },
+  levelBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, borderWidth: 1, backgroundColor: 'rgba(13,16,33,0.35)', borderColor: 'rgba(255,255,255,0.35)' },
+  levelText: { fontSize: 13, fontFamily: 'Inter_600SemiBold', color: '#FFFFFF' },
+  xpText: { fontSize: 13, fontFamily: 'Inter_400Regular', color: 'rgba(255,255,255,0.9)' },
+  xpTrack: { width: '80%', height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.3)' },
+  xpFill: { height: 6, borderRadius: 3, backgroundColor: '#FFFFFF' },
+  xpSub: { fontSize: 12, fontFamily: 'Inter_400Regular', color: 'rgba(255,255,255,0.85)' },
+  statsCard: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 14, borderRadius: 16, borderWidth: 1, paddingVertical: 14 },
+  statCol: { flex: 1, alignItems: 'center', gap: 2 },
+  statDiv: { width: 1, height: 28 },
+  statValue: { fontSize: 20, fontFamily: 'Inter_700Bold' },
+  statLabel: { fontSize: 11, fontFamily: 'Inter_500Medium' },
+  habitList: { marginHorizontal: 16, borderRadius: 16, borderWidth: 1, padding: 6 },
+  habitRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 10 },
+  habitIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  habitName: { flex: 1, fontSize: 14, fontFamily: 'Inter_500Medium' },
+  habitStreak: { fontSize: 12, fontFamily: 'Inter_600SemiBold' },
+  habitXp: { backgroundColor: '#6C5CE720', borderWidth: 1, borderColor: '#6C5CE740', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 20 },
+  habitXpText: { fontSize: 11, fontFamily: 'Inter_700Bold', color: '#6C5CE7' },
+  habitEmpty: { fontSize: 13, fontFamily: 'Inter_400Regular', textAlign: 'center', paddingVertical: 12 },
   sectionTitle: { fontSize: 17, fontFamily: 'Inter_700Bold', marginHorizontal: 16, marginTop: 20, marginBottom: 10 },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, gap: 8 },
   weekCard: { marginHorizontal: 16, borderRadius: 16, borderWidth: 1, padding: 14, gap: 10 },

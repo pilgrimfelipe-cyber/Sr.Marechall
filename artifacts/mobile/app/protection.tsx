@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useColors } from '@/hooks/useColors';
+import { MarechalImage, marechalPoseForVpn } from '@/components/MarechalImage';
 import { useApp } from '@/context/AppContext';
 import { useVpn } from '@/context/VpnContext';
 
@@ -52,6 +53,26 @@ export default function ProtectionScreen() {
     <>
       <Stack.Screen options={{ title: 'Proteção Digital', headerBackTitle: 'Voltar', headerStyle: { backgroundColor: colors.background }, headerTitleStyle: { color: colors.foreground }, headerTintColor: colors.primary }} />
       <ScrollView style={[s.root, { backgroundColor: colors.background }]} contentContainerStyle={s.content}>
+
+        {/* Marechal Queque — mesma regra da VPN: bravo no Hard, reverência
+            no Mid/Low, pose padrão com a VPN desligada. */}
+        <View style={[s.marechalBanner, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <MarechalImage pose={marechalPoseForVpn(vpn.running, vpn.level)} size={72} />
+          <View style={s.marechalBannerText}>
+            <Text style={[s.marechalBannerTitle, { color: colors.foreground }]}>
+              {vpn.running && vpn.level === 'hard'
+                ? 'Modo Hard — agora o negócio é sério'
+                : vpn.running
+                  ? 'O Marechal está protegendo você'
+                  : 'O Marechal está de prontidão'}
+            </Text>
+            <Text style={[s.marechalBannerSub, { color: colors.mutedForeground }]}>
+              {vpn.running
+                ? 'A VPN local bloqueia sites adultos no DNS deste aparelho.'
+                : 'Configure a VPN e o contato de confiança nesta tela.'}
+            </Text>
+          </View>
+        </View>
 
         {/* Aviso */}
         <View style={[s.notice, { backgroundColor: warningColor + '18', borderColor: warningColor + '40' }]}>
@@ -194,6 +215,10 @@ function SettingRow({ icon, iconColor, title, subtitle, colors, right }: {
 const s = StyleSheet.create({
   root:       { flex: 1 },
   content:    { padding: 16 },
+  marechalBanner: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 16, borderWidth: 1, padding: 14, marginBottom: 16 },
+  marechalBannerText: { flex: 1, gap: 4 },
+  marechalBannerTitle: { fontSize: 15, fontFamily: 'Inter_700Bold' },
+  marechalBannerSub: { fontSize: 12, fontFamily: 'Inter_400Regular', lineHeight: 17 },
   notice:     { flexDirection: 'row', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, alignItems: 'flex-start', marginBottom: 20 },
   noticeText: { flex: 1, fontSize: 14, fontFamily: 'Inter_400Regular', lineHeight: 21 },
   section:    { fontSize: 17, fontFamily: 'Inter_700Bold', marginBottom: 10, marginTop: 8 },

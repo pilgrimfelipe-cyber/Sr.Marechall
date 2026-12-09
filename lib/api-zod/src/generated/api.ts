@@ -293,5 +293,3 @@ export const AnalyzeAiImageBody = zod.object({
 export const AnalyzeAiImageResponse = zod.object({
   "observation": zod.string()
 })
-
-

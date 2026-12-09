@@ -17,9 +17,9 @@ export const ESSENTIAL_WHITELIST: readonly WhitelistedService[] = [
   { id: 'emergency', label: 'Emergências e serviços públicos', domains: ['190.gov.br', '192.gov.br', '193.gov.br', 'sos.gov.br'] },
   { id: 'whatsapp', label: 'WhatsApp', domains: ['whatsapp.com', 'whatsapp.net', 'wa.me'] },
   { id: 'sms-calls', label: 'Ligações e SMS', domains: [] },
-  { id: 'banks', label: 'Bancos', domains: ['banco.bradesco', 'itau.com.br', 'santander.com.br', 'bb.com.br', 'caixa.gov.br', 'nubank.com.br', 'inter.co', 'picpay.com', 'mercadopago.com.br'] },
+  { id: 'banks', label: 'Bancos', domains: ['bradesco.com.br', 'itau.com.br', 'santander.com.br', 'bb.com.br', 'caixa.gov.br', 'nubank.com.br', 'inter.co', 'picpay.com', 'mercadopago.com.br'] },
   { id: 'email', label: 'E-mail', domains: ['gmail.com', 'outlook.com', 'hotmail.com', 'yahoo.com', 'icloud.com', 'proton.me'] },
-  { id: 'maps', label: 'Mapas', domains: ['google.com', 'maps.google.com', 'waze.com', 'openstreetmap.org'] },
+  { id: 'maps', label: 'Mapas', domains: ['google.com', 'google.com.br', 'maps.google.com', 'waze.com', 'openstreetmap.org'] },
   { id: 'play-store', label: 'Google Play', domains: ['play.google.com', 'play.googleapis.com', 'android.clients.google.com'] },
   { id: 'srmarechal', label: 'API do Sr.Marechal', domains: [] },
 ];

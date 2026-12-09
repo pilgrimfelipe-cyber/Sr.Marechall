@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, Modal, TouchableOpacity, TextInput,
-  StyleSheet, Image, ActivityIndicator, ScrollView, Alert,
+  StyleSheet, Image, ActivityIndicator, Animated, ScrollView, Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -14,6 +14,7 @@ import { formatDateBR } from '@/utils/locale';
 import { analyzeAiImage } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
 import { useApp, Habit } from '@/context/AppContext';
+import { MarechalImage, MARECHAL_STICKERS } from '@/components/MarechalImage';
 
 // A IA está desligada neste APK de teste: sem EXPO_PUBLIC_AI_ENABLED=true,
 // nenhuma chamada de IA pode ser disparada a partir desta tela.
@@ -25,8 +26,50 @@ interface Props {
   onClose: () => void;
 }
 
+/** Linha de scanner animada sobre a foto enquanto a IA analisa a imagem. */
+function ScannerOverlay({ color }: { color: string }) {
+  const scanY = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(scanY, { toValue: 1, duration: 1200, useNativeDriver: true }),
+        Animated.timing(scanY, { toValue: 0, duration: 1200, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [scanY]);
+  const translateY = scanY.interpolate({ inputRange: [0, 1], outputRange: [0, 150] });
+  return (
+    <View style={[s.scannerOverlay, { borderColor: color }]} pointerEvents="none">
+      <Animated.View style={[s.scanLine, { backgroundColor: color, transform: [{ translateY }] }]} />
+      <View style={[s.scannerLabel, { backgroundColor: color }]}>
+        <Text style={s.scannerLabelText}>Analisando imagem…</Text>
+      </View>
+    </View>
+  );
+}
+
 export function EvidenceModal({ visible, habit, onClose }: Props) {
-  const colors = useColors();
+  // Gamer Discipline UI: a paleta nova ainda não está em constants/colors.ts
+  // (outro agente está colocando os tokens lá), então os valores hex são
+  // aplicados por cima do tema aqui.
+  const baseColors = useColors();
+  const colors = {
+    ...baseColors,
+    background: '#0D1021',
+    card: '#171B34',
+    border: '#262C52',
+    primary: '#6C5CE7',
+    primaryForeground: '#FFFFFF',
+    foreground: '#EDEEFF',
+    mutedForeground: '#9AA3C7',
+    muted: '#232849',
+    accent: '#00D2FF',
+    success: '#10B981',
+    warning: '#F5B841',
+    destructive: '#FF4757',
+  };
   const { getToken } = useAuth();
   const { addEvidence, getEvidenceForHabit, deleteEvidence, getTodayString } = useApp();
 
@@ -39,6 +82,7 @@ export function EvidenceModal({ visible, habit, onClose }: Props) {
   const [loading, setLoading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [tab, setTab] = useState<'add' | 'history'>('add');
+  const [galleryFilter, setGalleryFilter] = useState<'all' | 'real' | 'mascot'>('all');
 
   const evidences = habit ? getEvidenceForHabit(habit.id) : [];
   const successColor = colors.success;
@@ -257,17 +301,22 @@ export function EvidenceModal({ visible, habit, onClose }: Props) {
 
           {tab === 'add' ? (
             <ScrollView showsVerticalScrollIndicator={false}>
-              {/* Foto */}
+              {/* Foto — caixa de upload com borda tracejada */}
               <Text style={[s.label, { color: colors.mutedForeground }]}>Foto</Text>
-              <View style={s.photoRow}>
-                <TouchableOpacity style={[s.photoBtn, { backgroundColor: colors.muted }]} onPress={takePhoto}>
-                  <Ionicons name="camera" size={20} color={colors.primary} />
-                  <Text style={[s.photoBtnText, { color: colors.foreground }]}>Câmera</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={[s.photoBtn, { backgroundColor: colors.muted }]} onPress={pickImage}>
-                  <Ionicons name="images" size={20} color={colors.primary} />
-                  <Text style={[s.photoBtnText, { color: colors.foreground }]}>Galeria</Text>
-                </TouchableOpacity>
+              <View style={[s.uploadBox, { borderColor: colors.primary, backgroundColor: colors.card }]}>
+                <Ionicons name="image-outline" size={26} color={colors.primary} />
+                <Text style={[s.uploadBoxTitle, { color: colors.foreground }]}>Enviar evidência por foto</Text>
+                <Text style={[s.uploadBoxHint, { color: colors.mutedForeground }]}>Tire uma foto na hora ou escolha uma da galeria</Text>
+                <View style={s.photoRow}>
+                  <TouchableOpacity style={[s.photoBtn, { backgroundColor: colors.muted }]} onPress={takePhoto}>
+                    <Ionicons name="camera" size={20} color={colors.primary} />
+                    <Text style={[s.photoBtnText, { color: colors.foreground }]}>Câmera</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[s.photoBtn, { backgroundColor: colors.muted }]} onPress={pickImage}>
+                    <Ionicons name="images" size={20} color={colors.primary} />
+                    <Text style={[s.photoBtnText, { color: colors.foreground }]}>Galeria</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
               <TouchableOpacity style={[s.fileBtn, { backgroundColor: colors.muted }]} onPress={pickFile}>
                 <Ionicons name="document-attach-outline" size={19} color={colors.primary} />
@@ -279,6 +328,7 @@ export function EvidenceModal({ visible, habit, onClose }: Props) {
               {photoUri && (
                 <View style={s.previewWrap}>
                   <Image source={{ uri: photoUri }} style={s.preview} resizeMode="cover" />
+                  {analyzing && <ScannerOverlay color={colors.accent} />}
                   <TouchableOpacity style={[s.removePhoto, { backgroundColor: colors.destructive }]} onPress={removePhoto}>
                     <Ionicons name="trash" size={14} color="#fff" />
                   </TouchableOpacity>
@@ -331,34 +381,84 @@ export function EvidenceModal({ visible, habit, onClose }: Props) {
             </ScrollView>
           ) : (
             <ScrollView showsVerticalScrollIndicator={false}>
-              {evidences.length === 0 ? (
-                <View style={s.empty}>
-                  <Ionicons name="images-outline" size={40} color={colors.mutedForeground} />
-                  <Text style={[s.emptyText, { color: colors.mutedForeground }]}>Nenhuma evidência ainda.</Text>
-                </View>
-              ) : (
-                evidences.slice().sort((a, b) => b.date.localeCompare(a.date)).map(ev => (
-                  <View key={ev.id} style={[s.evCard, { backgroundColor: colors.background, borderColor: colors.border }]}>
-                    <View style={s.evHeader}>
-                      <Text style={[s.evDate, { color: colors.mutedForeground }]}>{formatDateBR(ev.date)}</Text>
-                      <TouchableOpacity hitSlop={8} onPress={() => { deleteEvidence(ev.id); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}>
-                        <Ionicons name="trash-outline" size={16} color={colors.mutedForeground} />
-                      </TouchableOpacity>
-                    </View>
-                    {ev.photoUri && <Image source={{ uri: ev.photoUri }} style={s.evPhoto} resizeMode="cover" />}
-                    {ev.fileName && (
-                      <TouchableOpacity
-                        style={[s.filePreview, { backgroundColor: colors.muted }]}
-                        onPress={() => ev.fileUri && void openAttachment(ev.fileUri)}
-                      >
-                        <Ionicons name={ev.mimeType?.startsWith('audio/') ? 'musical-notes-outline' : ev.mimeType?.startsWith('video/') ? 'videocam-outline' : 'document-text-outline'} size={19} color={colors.primary} />
-                        <Text style={[s.filePreviewText, { color: colors.foreground }]} numberOfLines={1}>{ev.fileName}</Text>
-                        <Ionicons name="open-outline" size={16} color={colors.mutedForeground} />
-                      </TouchableOpacity>
-                    )}
-                    {ev.note && <Text style={[s.evNote, { color: colors.foreground }]}>{ev.note}</Text>}
+              {/* Filtros da galeria */}
+              <View style={s.filterRow}>
+                {(
+                  [
+                    ['all', 'Todas'],
+                    ['real', 'Evidências Reais'],
+                    ['mascot', 'Mascotes Marechal'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <TouchableOpacity
+                    key={key}
+                    onPress={() => setGalleryFilter(key)}
+                    style={[s.filterChip, galleryFilter === key && { backgroundColor: colors.primary }]}
+                  >
+                    <Text style={[s.filterChipText, { color: galleryFilter === key ? colors.primaryForeground : colors.mutedForeground }]}>
+                      {label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* Evidências reais — grade de 2 colunas */}
+              {galleryFilter !== 'mascot' && (
+                evidences.length === 0 ? (
+                  <View style={s.empty}>
+                    <Ionicons name="images-outline" size={40} color={colors.mutedForeground} />
+                    <Text style={[s.emptyText, { color: colors.mutedForeground }]}>Nenhuma evidência ainda.</Text>
                   </View>
-                ))
+                ) : (
+                  <View style={s.galleryGrid}>
+                    {evidences.slice().sort((a, b) => b.date.localeCompare(a.date)).map(ev => (
+                      <View key={ev.id} style={[s.galleryItem, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                        {ev.photoUri ? (
+                          <Image source={{ uri: ev.photoUri }} style={s.galleryPhoto} resizeMode="cover" />
+                        ) : (
+                          <TouchableOpacity
+                            style={[s.galleryFileTile, { backgroundColor: colors.muted }]}
+                            onPress={() => ev.fileUri && void openAttachment(ev.fileUri)}
+                          >
+                            <Ionicons name={ev.mimeType?.startsWith('audio/') ? 'musical-notes-outline' : ev.mimeType?.startsWith('video/') ? 'videocam-outline' : 'document-text-outline'} size={26} color={colors.primary} />
+                            <Text style={[s.galleryFileName, { color: colors.foreground }]} numberOfLines={2}>{ev.fileName ?? 'Anexo'}</Text>
+                          </TouchableOpacity>
+                        )}
+                        <View style={s.galleryBadges}>
+                          <View style={[s.badge, { backgroundColor: colors.success + '20' }]}>
+                            <Text style={[s.badgeText, { color: colors.success }]}>Evidência</Text>
+                          </View>
+                          {/* Cada evidência vale +5 XP no total do usuário (getTotalXP). */}
+                          <View style={[s.badge, { backgroundColor: colors.warning + '20' }]}>
+                            <Text style={[s.badgeText, { color: colors.warning }]}>+5 XP</Text>
+                          </View>
+                        </View>
+                        <View style={s.galleryFooter}>
+                          <Text style={[s.galleryDate, { color: colors.mutedForeground }]}>{formatDateBR(ev.date)}</Text>
+                          <TouchableOpacity hitSlop={8} onPress={() => { deleteEvidence(ev.id); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}>
+                            <Ionicons name="trash-outline" size={16} color={colors.mutedForeground} />
+                          </TouchableOpacity>
+                        </View>
+                        {ev.note ? <Text style={[s.galleryNote, { color: colors.foreground }]} numberOfLines={2}>{ev.note}</Text> : null}
+                      </View>
+                    ))}
+                  </View>
+                )
+              )}
+
+              {/* Mascotes Marechal — grade de 2 colunas (assets existentes) */}
+              {galleryFilter !== 'real' && (
+                <View style={s.galleryGrid}>
+                  {MARECHAL_STICKERS.map(sticker => (
+                    <View key={sticker.id} style={[s.galleryItem, s.galleryMascot, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                      <MarechalImage pose={sticker.pose} size={76} />
+                      <Text style={[s.galleryMascotLabel, { color: colors.foreground }]} numberOfLines={1}>{sticker.label}</Text>
+                      <View style={[s.badge, { backgroundColor: colors.primary + '20' }]}>
+                        <Text style={[s.badgeText, { color: colors.primary }]}>Mascote</Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
               )}
             </ScrollView>
           )}
@@ -371,14 +471,37 @@ export function EvidenceModal({ visible, habit, onClose }: Props) {
 const s = StyleSheet.create({
   overlay:    { flex: 1, backgroundColor: '#00000088', justifyContent: 'flex-end' },
   sheet:      { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 40, maxHeight: '90%' },
-  handle:     { width: 36, height: 4, borderRadius: 2, backgroundColor: '#ccc', alignSelf: 'center', marginBottom: 12 },
+  handle:     { width: 36, height: 4, borderRadius: 2, backgroundColor: '#3A4170', alignSelf: 'center', marginBottom: 12 },
   titleRow:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   title:      { fontSize: 18, fontFamily: 'Inter_700Bold' },
   tabs:       { flexDirection: 'row', borderRadius: 12, padding: 3, marginBottom: 16 },
   tabBtn:     { flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: 'center' },
   tabText:    { fontSize: 13, fontFamily: 'Inter_600SemiBold' },
   label:      { fontSize: 13, fontFamily: 'Inter_500Medium', marginBottom: 8, marginTop: 4 },
-  photoRow:   { flexDirection: 'row', gap: 12, marginBottom: 12 },
+  uploadBox: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 16, padding: 16, alignItems: 'center', gap: 6, marginBottom: 12 },
+  uploadBoxTitle: { fontSize: 14, fontFamily: 'Inter_600SemiBold', textAlign: 'center' },
+  uploadBoxHint: { fontSize: 12, fontFamily: 'Inter_400Regular', textAlign: 'center', lineHeight: 17, marginBottom: 6 },
+  photoRow:   { flexDirection: 'row', gap: 12, width: '100%' },
+  scannerOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 1.5, borderRadius: 14, overflow: 'hidden' },
+  scanLine:   { position: 'absolute', left: 0, right: 0, height: 2 },
+  scannerLabel: { position: 'absolute', top: 10, alignSelf: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  scannerLabelText: { fontSize: 11, fontFamily: 'Inter_600SemiBold', color: '#FFFFFF' },
+  filterRow:  { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  filterChip: { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
+  filterChipText: { fontSize: 11, fontFamily: 'Inter_600SemiBold', textAlign: 'center' },
+  galleryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  galleryItem: { width: '48%', borderRadius: 14, borderWidth: 1, padding: 10, gap: 8 },
+  galleryMascot: { alignItems: 'center', paddingVertical: 14 },
+  galleryPhoto: { width: '100%', height: 110, borderRadius: 10 },
+  galleryFileTile: { height: 110, borderRadius: 10, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 8 },
+  galleryFileName: { fontSize: 11, fontFamily: 'Inter_500Medium', textAlign: 'center' },
+  galleryBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  badge:      { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  badgeText:  { fontSize: 10, fontFamily: 'Inter_600SemiBold' },
+  galleryFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  galleryDate: { fontSize: 11, fontFamily: 'Inter_500Medium' },
+  galleryNote: { fontSize: 12, fontFamily: 'Inter_400Regular', lineHeight: 17 },
+  galleryMascotLabel: { fontSize: 12, fontFamily: 'Inter_600SemiBold', textAlign: 'center' },
   fileBtn:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 13, borderRadius: 14, marginBottom: 12 },
   photoBtn:   { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 14 },
   photoBtnText: { fontSize: 14, fontFamily: 'Inter_500Medium' },

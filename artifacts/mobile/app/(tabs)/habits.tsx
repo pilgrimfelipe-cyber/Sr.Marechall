@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,12 +12,25 @@ import {
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useColors } from '@/hooks/useColors';
 import { useApp, Habit, Goal, HabitColorKey, GoalCategory, generateId } from '@/context/AppContext';
 import { ProgressRing } from '@/components/ProgressRing';
 import { EvidenceModal } from '@/components/EvidenceModal';
+import { MarechalImage } from '@/components/MarechalImage';
+
+// ─── Paleta Gamer Discipline UI (hex diretos — os tokens ainda não
+// existem em constants/colors.ts) ────────────────────────────────────────────
+const GAMER = {
+  pink: '#FF5E7E',
+  violet: '#6C5CE7',
+  cyan: '#00D2FF',
+  green: '#10B981',
+  gold: '#F5B841',
+} as const;
 
 // ─── Ícones e cores disponíveis ───────────────────────────────────────────────
 
@@ -64,16 +77,45 @@ function getHabitColor(colorKey: string, colors: ReturnType<typeof useColors>): 
 export default function HabitsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { habits, goals, addHabit, toggleHabitToday, deleteHabit, addGoal, updateGoalProgress, completeGoal, deleteGoal, isHabitCompletedToday } = useApp();
+  const { habits, goals, profile, addHabit, toggleHabitToday, deleteHabit, addGoal, updateGoalProgress, completeGoal, deleteGoal, isHabitCompletedToday, getLevel, getTotalXP, getComodoroStats, getAchievements } = useApp();
 
   const [tab, setTab] = useState<'habits' | 'goals'>('habits');
   const [showAddHabit, setShowAddHabit] = useState(false);
   const [showAddGoal, setShowAddGoal] = useState(false);
   const [evidenceHabit, setEvidenceHabit] = useState<Habit | null>(null);
+  // Celebração: ao completar um hábito, o Marechal bate continência.
+  const [celebratedHabit, setCelebratedHabit] = useState<string | null>(null);
+
+  // Permite abrir direto na aba Metas (ex.: botão "Adicionar primeira
+  // meta" da home): router.push({ pathname: '/(tabs)/habits', params: { tab: 'goals' } }).
+  // E abrir direto o modal de novo hábito/meta (ex.: botões dos Relatórios):
+  // router.push('/(tabs)/habits?add=habit') ou '?add=goal'.
+  const router = useRouter();
+  const params = useLocalSearchParams<{ tab?: string; add?: string }>();
+  const addParamConsumedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (params.tab === 'goals') setTab('goals');
+  }, [params.tab]);
+  useEffect(() => {
+    if (!params.add) { addParamConsumedRef.current = null; return; }
+    if (addParamConsumedRef.current === params.add) return;
+    addParamConsumedRef.current = params.add;
+    if (params.add === 'goal') { setTab('goals'); setShowAddGoal(true); }
+    else if (params.add === 'habit') { setTab('habits'); setShowAddHabit(true); }
+    router.setParams({ add: undefined });
+  }, [params.add, router]);
 
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
   const activeGoals = goals.filter((g) => !g.completed);
   const completedGoals = goals.filter((g) => g.completed);
+  // Dados reais do perfil para o banner: nível e XP totais, dias limpos
+  // seguidos do Comodoro e conquistas desbloqueadas. O app não tem
+  // ranking/placar — a 3ª coluna mostra o Nível, que é dado real.
+  const level = getLevel();
+  const xp = getTotalXP();
+  const cleanDays = getComodoroStats().currentStreak;
+  const maxStreak = Math.max(...habits.map((h) => h.streak), 0);
+  const unlockedAchievements = getAchievements().filter((a) => a.unlocked).length;
 
   const handleFAB = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -83,23 +125,70 @@ export default function HabitsScreen() {
 
   return (
     <View style={[s.root, { backgroundColor: colors.background }]}>
-      {/* Cabeçalho */}
-      <View style={[s.header, { paddingTop: topPad + 10 }]}>
-        <Text style={[s.headerTitle, { color: colors.foreground }]}>Hábitos e Metas</Text>
-        <View style={[s.segmented, { backgroundColor: colors.muted }]}>
-          {(['habits', 'goals'] as const).map((t) => (
-            <TouchableOpacity
-              key={t}
-              style={[s.seg, tab === t && { backgroundColor: colors.primary }]}
-              onPress={() => setTab(t)}
-              activeOpacity={0.8}
-            >
-              <Text style={[s.segText, { color: tab === t ? colors.primaryForeground : colors.mutedForeground }]}>
-                {t === 'habits' ? `Hábitos (${habits.length})` : `Metas (${activeGoals.length})`}
-              </Text>
-            </TouchableOpacity>
-          ))}
+      {/* Banner de perfil — gradiente Gamer, nome, badges e estatísticas.
+          O Marechal sobrepõe a borda inferior do banner (popOut) com
+          flutuação contínua: dá joia quando todos os hábitos de hoje
+          estão completos, senão sorri. */}
+      <LinearGradient
+        colors={[GAMER.pink, GAMER.violet, GAMER.cyan]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[s.banner, { paddingTop: topPad + 14 }]}
+      >
+        <Text style={s.bannerTitle}>Hábitos e Metas</Text>
+        <Text style={s.bannerSub}>{profile.name} • Nível {level} • {xp} XP</Text>
+        <View style={s.pills}>
+          <View style={s.pill}>
+            <Ionicons name="star" size={12} color={GAMER.gold} />
+            <Text style={s.pillText}>Nível {level}</Text>
+          </View>
+          <View style={s.pill}>
+            <Ionicons name="flame" size={12} color={GAMER.gold} />
+            <Text style={s.pillText}>{maxStreak}d de sequência</Text>
+          </View>
+          <View style={s.pill}>
+            <Ionicons name="trophy" size={12} color={GAMER.gold} />
+            <Text style={s.pillText}>{unlockedAchievements} conquistas</Text>
+          </View>
         </View>
+        <View style={s.statsRow}>
+          <View style={s.stat}>
+            <Text style={s.statValue}>{cleanDays}</Text>
+            <Text style={s.statLabel}>Dias Limpos</Text>
+          </View>
+          <View style={s.statDiv} />
+          <View style={s.stat}>
+            <Text style={s.statValue}>{xp}</Text>
+            <Text style={s.statLabel}>XP Total</Text>
+          </View>
+          <View style={s.statDiv} />
+          <View style={s.stat}>
+            <Text style={s.statValue}>{level}</Text>
+            <Text style={s.statLabel}>Nível</Text>
+          </View>
+        </View>
+      </LinearGradient>
+      <View style={s.mascotRow}>
+        <MarechalImage
+          pose={habits.length > 0 && habits.every((h) => isHabitCompletedToday(h)) ? 'joia' : 'sorrindo'}
+          size={88}
+          popOut
+        />
+      </View>
+
+      <View style={[s.segmented, { backgroundColor: colors.muted, marginHorizontal: 20 }]}>
+        {(['habits', 'goals'] as const).map((t) => (
+          <TouchableOpacity
+            key={t}
+            style={[s.seg, tab === t && { backgroundColor: colors.primary }]}
+            onPress={() => setTab(t)}
+            activeOpacity={0.8}
+          >
+            <Text style={[s.segText, { color: tab === t ? colors.primaryForeground : colors.mutedForeground }]}>
+              {t === 'habits' ? `Hábitos (${habits.length})` : `Metas (${activeGoals.length})`}
+            </Text>
+          </TouchableOpacity>
+        ))}
       </View>
 
       {/* Conteúdo */}
@@ -115,8 +204,12 @@ export default function HabitsScreen() {
               colors={colors}
               onToggle={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                const wasCompleted = isHabitCompletedToday(item);
                 toggleHabitToday(item.id);
-                if (!isHabitCompletedToday(item)) setEvidenceHabit(item);
+                if (!wasCompleted) {
+                  setCelebratedHabit(item.name);
+                  setEvidenceHabit(item);
+                }
               }}
               onEvidence={() => setEvidenceHabit(item)}
               onDelete={() => {
@@ -199,6 +292,26 @@ export default function HabitsScreen() {
         habit={evidenceHabit}
         onClose={() => setEvidenceHabit(null)}
       />
+
+      {/* Celebração de hábito completo — o Marechal bate continência. */}
+      <Modal visible={celebratedHabit !== null} transparent animationType="fade" onRequestClose={() => setCelebratedHabit(null)}>
+        <View style={mod.overlay}>
+          <View style={[mod.sheet, { backgroundColor: colors.card, alignItems: 'center' }]}>
+            <MarechalImage pose="novoContinencia" size={170} />
+            <Text style={[mod.title, { color: colors.foreground, textAlign: 'center' }]}>Hábito completo!</Text>
+            <Text style={{ color: colors.mutedForeground, fontSize: 14, fontFamily: 'Inter_400Regular', textAlign: 'center', lineHeight: 20 }}>
+              Você completou “{celebratedHabit}”. O Marechal bate continência para você.
+            </Text>
+            <TouchableOpacity
+              style={[mod.btn, { backgroundColor: colors.primary, alignSelf: 'stretch' }]}
+              onPress={() => setCelebratedHabit(null)}
+              activeOpacity={0.85}
+            >
+              <Text style={[mod.btnText, { color: colors.primaryForeground }]}>Continuar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -230,6 +343,11 @@ function HabitItem({
             </View>
           )}
         </View>
+      </View>
+      {/* XP do hábito à direita: 10 XP por dia concluído, a mesma
+          conta que forma o XP total do perfil. */}
+      <View style={item.xp}>
+        <Text style={item.xpText}>+{habit.completedDates.length * 10} XP</Text>
       </View>
       <TouchableOpacity onPress={onDelete} hitSlop={8} style={item.del}>
         <Ionicons name="trash-outline" size={17} color={colors.mutedForeground} />
@@ -453,9 +571,19 @@ function EmptyState({ icon, text, colors }: { icon: string; text: string; colors
 
 const s = StyleSheet.create({
   root: { flex: 1 },
-  header: { paddingHorizontal: 20, paddingBottom: 16, gap: 14 },
-  headerTitle: { fontSize: 26, fontFamily: 'Inter_700Bold' },
-  segmented: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 3 },
+  banner: { paddingHorizontal: 20, paddingBottom: 64, gap: 10 },
+  bannerTitle: { fontSize: 26, fontFamily: 'Inter_700Bold', color: '#FFFFFF' },
+  bannerSub: { fontSize: 14, fontFamily: 'Inter_500Medium', color: 'rgba(255,255,255,0.85)' },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(13,16,33,0.35)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20 },
+  pillText: { fontSize: 12, fontFamily: 'Inter_600SemiBold', color: '#FFFFFF' },
+  statsRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(13,16,33,0.35)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', borderRadius: 16, paddingVertical: 12, marginTop: 4 },
+  stat: { flex: 1, alignItems: 'center', gap: 2 },
+  statDiv: { width: 1, height: 28, backgroundColor: 'rgba(255,255,255,0.25)' },
+  statValue: { fontSize: 20, fontFamily: 'Inter_700Bold', color: '#FFFFFF' },
+  statLabel: { fontSize: 11, fontFamily: 'Inter_500Medium', color: 'rgba(255,255,255,0.8)' },
+  mascotRow: { alignItems: 'center', marginBottom: 10 },
+  segmented: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 3, marginBottom: 12 },
   seg: { flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: 'center' },
   segText: { fontSize: 13, fontFamily: 'Inter_600SemiBold' },
   list: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 120 },
@@ -472,6 +600,8 @@ const item = StyleSheet.create({
   freq: { fontSize: 12, fontFamily: 'Inter_400Regular' },
   streak: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 20, gap: 3 },
   streakNum: { fontSize: 11, fontFamily: 'Inter_600SemiBold' },
+  xp: { backgroundColor: '#6C5CE720', borderWidth: 1, borderColor: '#6C5CE740', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 20 },
+  xpText: { fontSize: 11, fontFamily: 'Inter_700Bold', color: '#6C5CE7' },
   del: { padding: 4 },
   check: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
 });

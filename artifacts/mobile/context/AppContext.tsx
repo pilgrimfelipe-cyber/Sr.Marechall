@@ -42,6 +42,7 @@ export interface JournalEntry {
 
 export interface UserProfile {
   name: string;
+  photoUri?: string;
   emergencyPrayerEnabled?: boolean;
   aiContextSharingEnabled?: boolean;
   themeMode?: 'dark' | 'light' | 'system';
@@ -248,6 +249,7 @@ function isJournalEntry(value: unknown): value is JournalEntry {
 function isUserProfile(value: unknown): value is UserProfile {
   return isRecord(value) &&
     typeof value.name === 'string' &&
+    (value.photoUri === undefined || typeof value.photoUri === 'string') &&
     (value.themeMode === undefined || ['dark', 'light', 'system'].includes(String(value.themeMode))) &&
     (value.accentColor === undefined || ['violet', 'blue', 'cyan', 'pink'].includes(String(value.accentColor))) &&
     (value.emergencyPrayerEnabled === undefined || typeof value.emergencyPrayerEnabled === 'boolean') &&

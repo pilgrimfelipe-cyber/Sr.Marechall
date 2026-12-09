@@ -2,7 +2,7 @@
  * Config plugin do Sr.Marechal — VPN local (Android).
  *
  * Injeta no AndroidManifest.xml gerado pelo `expo prebuild`:
- * - permissões BIND_VPN_SERVICE / FOREGROUND_SERVICE / RECEIVE_BOOT_COMPLETED
+ * - permissões de serviço em primeiro plano e acesso à rede
  * - o serviço SrMarechalVpnService (o código Kotlin vive no módulo local
  *   `modules/sr-marechal-vpn`, autolinkado pelo Expo).
  *
@@ -12,8 +12,9 @@
  *   embarcam o mesmo arquivo e, sem a exclusão, o
  *   :app:mergeReleaseJavaResource falha com "2 files found with path ...".
  *
- * A VPN é LOCAL: intercepta apenas DNS (UDP/53) no aparelho, não envia
- * tráfego para servidor externo e não descriptografa HTTPS.
+ * A VPN é LOCAL: intercepta apenas DNS (UDP/53) no aparelho. Não existe
+ * servidor VPN remoto nem descriptografia HTTPS; consultas permitidas são
+ * encaminhadas a resolvedores DNS externos, conforme README do módulo.
  */
 const { withAndroidManifest, withAppBuildGradle } = require('@expo/config-plugins');
 
@@ -44,10 +45,8 @@ module.exports = function withSrMarechalVpn(config) {
   config = withAndroidManifest(config, (configWithManifest) => {
     const manifest = configWithManifest.modResults;
 
-    ensureUsesPermission(manifest, 'android.permission.BIND_VPN_SERVICE');
     ensureUsesPermission(manifest, 'android.permission.FOREGROUND_SERVICE');
     ensureUsesPermission(manifest, 'android.permission.FOREGROUND_SERVICE_SPECIAL_USE');
-    ensureUsesPermission(manifest, 'android.permission.RECEIVE_BOOT_COMPLETED');
     ensureUsesPermission(manifest, 'android.permission.INTERNET');
     ensureUsesPermission(manifest, 'android.permission.ACCESS_NETWORK_STATE');
     ensureUsesFeature(manifest, 'android.software.vpn', false);
@@ -57,37 +56,51 @@ module.exports = function withSrMarechalVpn(config) {
       throw new Error('[with-sr-marechal-vpn] <application> não encontrado no AndroidManifest.');
     }
     application.service = application.service || [];
-    const alreadyRegistered = application.service.some(
+
+    // Remove o registro antigo, que usava um nome relativo ao applicationId
+    // e apontava para uma classe inexistente. Também evita duplicatas após
+    // prebuilds feitos sem --clean.
+    const staleNames = new Set([
+      '.vpn.SrMarechalVpnService',
+      'com.srmarechal.app.vpn.SrMarechalVpnService',
+    ]);
+    application.service = application.service.filter(
+      (service) => !service.$ || !staleNames.has(service.$['android:name']),
+    );
+
+    const serviceDeclaration = {
+      $: {
+        'android:name': VPN_SERVICE_NAME,
+        'android:permission': 'android.permission.BIND_VPN_SERVICE',
+        // O sistema precisa fazer bind ao VpnService; BIND_VPN_SERVICE
+        // restringe o acesso ao próprio sistema.
+        'android:exported': 'true',
+        'android:foregroundServiceType': 'specialUse',
+      },
+      'intent-filter': [
+        {
+          action: [{ $: { 'android:name': 'android.net.VpnService' } }],
+        },
+      ],
+      // Obrigatório no Android 14+ para foregroundServiceType="specialUse".
+      property: [
+        {
+          $: {
+            'android:name': 'android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE',
+            'android:value': 'Local DNS filtering for adult-content protection',
+          },
+        },
+      ],
+    };
+
+    const existingIndex = application.service.findIndex(
       (service) => service.$ && service.$['android:name'] === VPN_SERVICE_NAME,
     );
-    if (!alreadyRegistered) {
-      application.service.push({
-        $: {
-          'android:name': VPN_SERVICE_NAME,
-          'android:permission': 'android.permission.BIND_VPN_SERVICE',
-          // O VpnService precisa ser exportado: o sistema (outro UID) faz o bind
-          // a ele através do intent-filter android.net.VpnService. A permissão
-          // BIND_VPN_SERVICE (só o sistema a detém) é o que protege o serviço.
-          // exported="false" com intent-filter é inválido a partir do Android 12.
-          'android:exported': 'true',
-          'android:foregroundServiceType': 'specialUse',
-        },
-        'intent-filter': [
-          {
-            action: [{ $: { 'android:name': 'android.net.VpnService' } }],
-          },
-        ],
-        // Obrigatório (Android 14+) para foregroundServiceType="specialUse":
-        // declara o subtipo de uso especial do serviço em primeiro plano.
-        property: [
-          {
-            $: {
-              'android:name': 'android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE',
-              'android:value': 'Local DNS filtering for adult-content protection',
-            },
-          },
-        ],
-      });
+    if (existingIndex >= 0) {
+      // Atualiza os atributos mesmo se o serviço já existir no Manifest.
+      application.service[existingIndex] = serviceDeclaration;
+    } else {
+      application.service.push(serviceDeclaration);
     }
     return configWithManifest;
   });

@@ -7,7 +7,7 @@
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
-        "android.permission.RECEIVE_BOOT_COMPLETED"
+        "android.permission.CAMERA"
       ]
     },
     "experiments": {
@@ -35,6 +35,13 @@
       ],
       "expo-font",
       "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O Sr.Marechal precisa de acesso à galeria para você escolher sua foto de perfil.",
+          "cameraPermission": "O Sr.Marechal precisa de acesso à câmera para você tirar sua foto de perfil."
+        }
+      ],
       "./plugins/with-sr-marechal-vpn.js"
     ],
     "scheme": "srmarechal",

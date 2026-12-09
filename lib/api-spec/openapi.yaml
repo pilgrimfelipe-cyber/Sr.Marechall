@@ -491,4 +491,3 @@ components:
           items:
             $ref: "#/components/schemas/PersonalRecord"
       required: [records]
-

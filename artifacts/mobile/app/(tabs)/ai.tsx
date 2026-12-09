@@ -8,18 +8,22 @@ import {
   StyleSheet,
   Platform,
   ActivityIndicator,
+  Animated,
+  Image,
   Switch,
 } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '@clerk/expo';
 import { useLocalSearchParams } from 'expo-router';
 // @ts-ignore — expo/fetch provides getReader() support on all platforms
 import { fetch } from 'expo/fetch';
 import { useColors } from '@/hooks/useColors';
+import { MarechalImage, MARECHAL_STICKERS, pickStickerForIntent, stickerIntentForText, stickerReactionFor, type MarechalPose, type MarechalSticker } from '@/components/MarechalImage';
 import { useApp, generateId } from '@/context/AppContext';
 import {
   getListPersonalRecordsQueryKey,
@@ -35,14 +39,19 @@ interface Message {
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;
+  // Figurinha do Marechal Queque anexada à mensagem (estilo novo).
+  sticker?: MarechalPose;
+  // Foto anexada pelo usuário na caixa de upload (só fica na conversa).
+  imageUri?: string;
 }
 
 const BOAS_VINDAS: Message = {
   id: 'welcome',
   role: 'assistant',
   content:
-    'Olá! Sou o Assistente Sr.Marechal — seu assistente pessoal inteligente. Posso te ajudar a organizar sua vida, refletir sobre seus hábitos, trabalhar suas metas e pensar com mais clareza. O que você gostaria de explorar hoje?',
+    'Olá! Sou o Marechal Queque — seu assistente pessoal inteligente. Posso te ajudar a organizar sua vida, refletir sobre seus hábitos, trabalhar suas metas e pensar com mais clareza. O que você gostaria de explorar hoje?',
   timestamp: new Date().toISOString(),
+  sticker: 'novoAcenando',
 };
 
 // A IA está desligada neste APK de teste: sem EXPO_PUBLIC_AI_ENABLED=true,
@@ -54,7 +63,25 @@ const AI_DISABLED_MESSAGE =
 // ─── Tela ─────────────────────────────────────────────────────────────────────
 
 export default function AIScreen() {
-  const colors = useColors();
+  // Gamer Discipline UI: a paleta nova ainda não está em constants/colors.ts
+  // (outro agente está colocando os tokens lá), então os valores hex são
+  // aplicados por cima do tema aqui.
+  const baseColors = useColors();
+  const colors = {
+    ...baseColors,
+    background: '#0D1021',
+    card: '#171B34',
+    border: '#262C52',
+    primary: '#6C5CE7',
+    primaryForeground: '#FFFFFF',
+    foreground: '#EDEEFF',
+    mutedForeground: '#9AA3C7',
+    muted: '#232849',
+    accent: '#00D2FF',
+    success: '#10B981',
+    warning: '#F5B841',
+    destructive: '#FF4757',
+  };
   const insets = useSafeAreaInsets();
   const { userId, getToken } = useAuth();
   const { buildAIContext, protectionSettings, profile, updateProfile } = useApp();
@@ -63,6 +90,12 @@ export default function AIScreen() {
   const [messages, setMessages] = useState<Message[]>([BOAS_VINDAS]);
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
+  const [showStickers, setShowStickers] = useState(false);
+  // Foto anexada na caixa de upload — vai junto com a próxima mensagem.
+  const [photoUri, setPhotoUri] = useState<string | undefined>();
+  const [pickingPhoto, setPickingPhoto] = useState(false);
+  // Última figurinha enviada pela IA — para variar sem repetir toda vez.
+  const lastStickerRef = useRef<MarechalPose | null>(null);
   const [hasLoadedMessages, setHasLoadedMessages] = useState(false);
   const inputRef = useRef<TextInput>(null);
   const handledPromptRef = useRef<string | null>(null);
@@ -140,7 +173,8 @@ export default function AIScreen() {
     const text = messageText.trim();
     if (!text || isStreaming || !hasLoadedMessages) return;
 
-    const userMsg: Message = { id: generateId(), role: 'user', content: text, timestamp: new Date().toISOString() };
+    const attachedPhotoUri = photoUri;
+    const userMsg: Message = { id: generateId(), role: 'user', content: text, timestamp: new Date().toISOString(), imageUri: attachedPhotoUri };
     const asstId = generateId();
     const asstMsg: Message = { id: asstId, role: 'assistant', content: '', timestamp: new Date().toISOString() };
     const priorMessages = messages.filter((message) => message.id !== 'welcome' && message.content.trim());
@@ -149,6 +183,7 @@ export default function AIScreen() {
 
     setMessages((prev) => [...prev, userMsg, asstMsg]);
     setInput('');
+    if (attachedPhotoUri) setPhotoUri(undefined);
     setIsStreaming(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     await AsyncStorage.setItem(storageKey, JSON.stringify(conversationForStorage)).catch(() => {
@@ -247,7 +282,18 @@ export default function AIScreen() {
       setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, content: assistantContent } : m)));
     } finally {
       if (assistantContent) {
-        const finalConversation = [...conversationForStorage, { ...asstMsg, content: assistantContent }].slice(-100);
+        // Figurinha da resposta: pela intenção do que a pessoa falou (ou
+        // do que a IA respondeu), variando sem repetir a última usada.
+        const intent = stickerIntentForText(text) ?? stickerIntentForText(assistantContent);
+        const sticker = pickStickerForIntent(intent, lastStickerRef.current);
+        lastStickerRef.current = sticker;
+        setMessages((prev) =>
+          prev.map((m) => (m.id === asstId ? { ...m, sticker } : m)),
+        );
+        const finalConversation = [
+          ...conversationForStorage,
+          { ...asstMsg, content: assistantContent, sticker },
+        ].slice(-100);
         void AsyncStorage.setItem(storageKey, JSON.stringify(finalConversation)).catch(() => {
           console.warn('Não foi possível salvar a resposta neste aparelho.');
         });
@@ -258,6 +304,7 @@ export default function AIScreen() {
     isStreaming,
     hasLoadedMessages,
     messages,
+    photoUri,
     storageKey,
     getToken,
     shareContext,
@@ -272,6 +319,34 @@ export default function AIScreen() {
     void sendMessage(input);
   }, [sendMessage, input]);
 
+  // Enviar uma figurinha do Marechal: a figurinha vai como mensagem do
+  // usuário e o Marechal responde com uma figurinha da mesma intenção.
+  const sendSticker = useCallback(
+    (sticker: MarechalSticker) => {
+      if (!hasLoadedMessages || isStreaming) return;
+      const userMsg: Message = {
+        id: generateId(),
+        role: 'user',
+        content: '',
+        timestamp: new Date().toISOString(),
+        sticker: sticker.pose,
+      };
+      const replySticker = pickStickerForIntent(sticker.intent, sticker.pose);
+      lastStickerRef.current = replySticker;
+      const asstMsg: Message = {
+        id: generateId(),
+        role: 'assistant',
+        content: stickerReactionFor(sticker.intent),
+        timestamp: new Date().toISOString(),
+        sticker: replySticker,
+      };
+      setMessages((prev) => [...prev, userMsg, asstMsg]);
+      setShowStickers(false);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    },
+    [hasLoadedMessages, isStreaming],
+  );
+
   useEffect(() => {
     if (!hasLoadedMessages || typeof emergencyPrompt !== 'string' || !emergencyPrompt.trim()) return;
     const promptKey = typeof promptId === 'string' ? promptId : emergencyPrompt;
@@ -279,6 +354,23 @@ export default function AIScreen() {
     handledPromptRef.current = promptKey;
     void sendMessage(emergencyPrompt);
   }, [hasLoadedMessages, emergencyPrompt, promptId, sendMessage]);
+
+  // Escolher uma foto da galeria para anexar à próxima mensagem.
+  const pickPhoto = useCallback(async () => {
+    if (isStreaming) return;
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') return;
+    setPickingPhoto(true);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.7,
+      });
+      if (!result.canceled && result.assets[0]) setPhotoUri(result.assets[0].uri);
+    } finally {
+      setPickingPhoto(false);
+    }
+  }, [isStreaming]);
 
   const handleClear = useCallback(() => {
     setMessages([BOAS_VINDAS]);
@@ -299,11 +391,11 @@ export default function AIScreen() {
       {/* Cabeçalho */}
       <View style={[s.header, { paddingTop: topPad + 10, borderBottomColor: colors.border }]}>
         <View style={s.headerLeft}>
-          <View style={[s.avatar, { backgroundColor: colors.primary + '20', borderColor: colors.primary + '40' }]}>
-            <Ionicons name="sparkles" size={20} color={colors.primary} />
+          <View style={[s.avatar, { backgroundColor: colors.primary + '20', borderColor: colors.primary + '40', overflow: 'hidden' }]}>
+            <MarechalImage pose="novoAcenando" size={38} />
           </View>
           <View>
-            <Text style={[s.headerTitle, { color: colors.foreground }]}>Assistente Sr.Marechal</Text>
+            <Text style={[s.headerTitle, { color: colors.foreground }]}>Marechal Queque</Text>
             <Text style={[s.headerSub, { color: isStreaming ? successColor : colors.mutedForeground }]}>
               {isStreaming ? 'Pensando...' : 'Disponível'}
             </Text>
@@ -362,11 +454,84 @@ export default function AIScreen() {
             {
               backgroundColor: colors.background,
               borderTopColor: colors.border,
-              paddingBottom: Platform.OS === 'web' ? 34 : insets.bottom + 8,
+              // A barra de abas é `position: 'absolute'` e fica por cima do
+              // conteúdo: só o safe-area inset não basta. O padding precisa
+              // cobrir a altura da barra (~49–60 px) + uma folga, seguindo
+              // o padrão já usado no projeto (insets.bottom + 90/100 em
+              // habits/journal/more). Na web a barra tem 84 px de altura.
+              // Gamer Discipline UI: folga de ~110 px para a dock flutuante.
+              paddingBottom: Platform.OS === 'web' ? 110 : insets.bottom + 110,
             },
           ]}
         >
+          {/* Caixa de upload com borda tracejada — enviar evidência por foto */}
+          {photoUri ? (
+            <View style={[s.photoPreview, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <Image source={{ uri: photoUri }} style={s.photoThumb} resizeMode="cover" />
+              <Text style={[s.photoPreviewText, { color: colors.foreground }]}>
+                Foto anexada — vai junto com a próxima mensagem
+              </Text>
+              <TouchableOpacity onPress={() => setPhotoUri(undefined)} hitSlop={8} accessibilityLabel="Remover foto anexada">
+                <Ionicons name="close-circle" size={20} color={colors.mutedForeground} />
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity
+              onPress={() => void pickPhoto()}
+              disabled={isStreaming}
+              activeOpacity={0.8}
+              style={[s.uploadBox, { borderColor: colors.primary }]}
+              accessibilityLabel="Enviar evidência por foto"
+            >
+              {pickingPhoto ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Ionicons name="image-outline" size={20} color={colors.primary} />
+              )}
+              <View style={s.uploadBoxTextWrap}>
+                <Text style={[s.uploadBoxText, { color: colors.foreground }]}>Enviar evidência por foto</Text>
+                <Text style={[s.uploadBoxHint, { color: colors.mutedForeground }]}>Toque para escolher da galeria</Text>
+              </View>
+            </TouchableOpacity>
+          )}
+          {showStickers && (
+            <View style={[s.stickerPanel, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <Text style={[s.stickerTitle, { color: colors.foreground }]}>Mascotes Marechal</Text>
+              <View style={s.stickerGrid}>
+                {MARECHAL_STICKERS.map((sticker) => (
+                  <TouchableOpacity
+                    key={sticker.id}
+                    onPress={() => sendSticker(sticker)}
+                    activeOpacity={0.8}
+                    style={s.stickerItem}
+                    accessibilityLabel={`Enviar figurinha ${sticker.label}`}
+                  >
+                    <MarechalImage pose={sticker.pose} size={64} />
+                    <Text style={[s.stickerLabel, { color: colors.foreground }]} numberOfLines={1}>
+                      {sticker.label}
+                    </Text>
+                    <View style={[s.mascotBadge, { backgroundColor: colors.primary + '20' }]}>
+                      <Text style={[s.mascotBadgeText, { color: colors.primary }]}>Mascote</Text>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
           <View style={[s.inputWrap, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <TouchableOpacity
+              onPress={() => setShowStickers((v) => !v)}
+              disabled={isStreaming}
+              activeOpacity={0.7}
+              style={s.stickerBtn}
+              accessibilityLabel="Abrir figurinhas do Marechal"
+            >
+              <Ionicons
+                name={showStickers ? 'close-circle' : 'happy-outline'}
+                size={22}
+                color={showStickers ? colors.primary : colors.mutedForeground}
+              />
+            </TouchableOpacity>
             <TextInput
               ref={inputRef}
               style={[s.input, { color: colors.foreground }]}
@@ -406,36 +571,66 @@ function MessageBubble({ message, colors }: { message: Message; colors: ReturnTy
   return (
     <View style={[bubble.row, isUser && bubble.rowUser]}>
       {!isUser && (
-        <View style={[bubble.avatar, { backgroundColor: colors.primary + '20', borderColor: colors.primary + '40' }]}>
-          <Ionicons name="sparkles" size={13} color={colors.primary} />
+        <View style={[bubble.avatar, { backgroundColor: colors.primary + '20', borderColor: colors.primary + '40', overflow: 'hidden' }]}>
+          <MarechalImage pose="novoAcenando" size={26} />
         </View>
       )}
-      <View
-        style={[
-          bubble.box,
-          {
-            backgroundColor: isUser ? colors.primary : colors.card,
-            borderColor: isUser ? 'transparent' : colors.border,
-            maxWidth: '78%',
-          },
-        ]}
-      >
-        <Text style={[bubble.text, { color: isUser ? colors.primaryForeground : colors.foreground }]}>
-          {message.content || ' '}
-        </Text>
+      <View style={[bubble.col, isUser && bubble.colUser]}>
+        {message.sticker && (
+          <MarechalImage pose={message.sticker} size={120} style={bubble.sticker} />
+        )}
+        {message.imageUri ? (
+          <View>
+            <Image source={{ uri: message.imageUri }} style={bubble.photo} resizeMode="cover" />
+            <Text style={[bubble.photoCaption, { color: colors.mutedForeground }]}>Foto anexada à conversa</Text>
+          </View>
+        ) : null}
+        {message.content ? (
+          <View
+            style={[
+              bubble.box,
+              {
+                backgroundColor: isUser ? colors.primary : colors.card,
+                borderColor: isUser ? 'transparent' : colors.border,
+                maxWidth: '78%',
+              },
+            ]}
+          >
+            <Text style={[bubble.text, { color: isUser ? colors.primaryForeground : colors.foreground }]}>
+              {message.content || ' '}
+            </Text>
+          </View>
+        ) : null}
       </View>
     </View>
   );
 }
 
+// Indicador de processamento com scanner: linha ciano que varre a caixa
+// enquanto o Marechal analisa / responde.
 function TypingIndicator({ colors }: { colors: ReturnType<typeof useColors> }) {
+  const scanY = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(scanY, { toValue: 1, duration: 1100, useNativeDriver: true }),
+        Animated.timing(scanY, { toValue: 0, duration: 1100, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [scanY]);
+  const translateY = scanY.interpolate({ inputRange: [0, 1], outputRange: [0, 34] });
   return (
     <View style={bubble.row}>
-      <View style={[bubble.avatar, { backgroundColor: colors.primary + '20', borderColor: colors.primary + '40' }]}>
-        <Ionicons name="sparkles" size={13} color={colors.primary} />
+      <View style={[bubble.avatar, { backgroundColor: colors.primary + '20', borderColor: colors.primary + '40', overflow: 'hidden' }]}>
+        <MarechalImage pose="novoPensando" size={26} />
       </View>
-      <View style={[bubble.box, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <ActivityIndicator size="small" color={colors.mutedForeground} />
+      <View style={[bubble.box, bubble.scannerBox, { backgroundColor: colors.card, borderColor: colors.accent }]}>
+        <View style={bubble.scannerTrack}>
+          <Animated.View style={[bubble.scanLine, { backgroundColor: colors.accent, transform: [{ translateY }] }]} />
+        </View>
+        <Text style={[bubble.scannerText, { color: colors.mutedForeground }]}>O Marechal está analisando…</Text>
       </View>
     </View>
   );
@@ -459,6 +654,21 @@ const s = StyleSheet.create({
   privacyHint: { fontSize: 11, fontFamily: 'Inter_400Regular', lineHeight: 15 },
   list: { paddingHorizontal: 14, paddingVertical: 12 },
   bar: { borderTopWidth: 1, paddingHorizontal: 12, paddingTop: 10 },
+  uploadBox: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 16, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  uploadBoxTextWrap: { flex: 1, gap: 2 },
+  uploadBoxText: { fontSize: 13, fontFamily: 'Inter_600SemiBold' },
+  uploadBoxHint: { fontSize: 11, fontFamily: 'Inter_400Regular' },
+  photoPreview: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, padding: 10, marginBottom: 10 },
+  photoThumb: { width: 48, height: 48, borderRadius: 12 },
+  photoPreviewText: { flex: 1, fontSize: 12, fontFamily: 'Inter_500Medium', lineHeight: 17 },
+  stickerPanel: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 10 },
+  stickerTitle: { fontSize: 13, fontFamily: 'Inter_600SemiBold', marginBottom: 8 },
+  stickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  stickerItem: { width: '48%', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 6, borderRadius: 14, backgroundColor: '#232849', gap: 4 },
+  stickerLabel: { fontSize: 11, fontFamily: 'Inter_500Medium', marginTop: 2, textAlign: 'center' },
+  mascotBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  mascotBadgeText: { fontSize: 10, fontFamily: 'Inter_600SemiBold' },
+  stickerBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   inputWrap: { flexDirection: 'row', alignItems: 'flex-end', borderRadius: 24, borderWidth: 1, paddingLeft: 16, paddingRight: 6, paddingVertical: 6, gap: 8 },
   input: { flex: 1, fontSize: 15, fontFamily: 'Inter_400Regular', maxHeight: 120, paddingTop: 4, paddingBottom: 4 },
   sendBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
@@ -467,6 +677,15 @@ const s = StyleSheet.create({
 const bubble = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 12, gap: 8 },
   rowUser: { flexDirection: 'row-reverse' },
+  col: { flex: 1, flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
+  colUser: { alignItems: 'flex-end' },
+  sticker: { borderRadius: 12 },
+  photo: { width: 200, height: 140, borderRadius: 14 },
+  photoCaption: { fontSize: 10, fontFamily: 'Inter_400Regular', marginTop: 4 },
+  scannerBox: { borderWidth: 1.5, overflow: 'hidden', minWidth: 210 },
+  scannerTrack: { height: 40, justifyContent: 'center', overflow: 'hidden' },
+  scanLine: { position: 'absolute', left: 0, right: 0, height: 2 },
+  scannerText: { fontSize: 12, fontFamily: 'Inter_500Medium', marginTop: 4 },
   avatar: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   box: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1 },
   text: { fontSize: 15, fontFamily: 'Inter_400Regular', lineHeight: 22 },

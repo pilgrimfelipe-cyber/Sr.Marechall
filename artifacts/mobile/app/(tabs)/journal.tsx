@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useColors } from '@/hooks/useColors';
+import { MarechalImage, type MarechalPose } from '@/components/MarechalImage';
 import { useApp, JournalEntry, MoodType, getTodayString } from '@/context/AppContext';
 import { formatDateBR, shiftDateKey } from '@/utils/locale';
 
@@ -82,12 +83,27 @@ export default function JournalScreen() {
 
   return (
     <View style={[s.root, { backgroundColor: colors.background }]}>
-      {/* Cabeçalho */}
+      {/* Cabeçalho — o Marechal reage ao humor do dia: sorri nos dias
+          bons, fica triste nos dias ruins, reverência no "Ok". */}
       <View style={[s.header, { paddingTop: topPad + 10 }]}>
-        <Text style={[s.headerTitle, { color: colors.foreground }]}>Diário</Text>
-        <Text style={[s.headerSub, { color: colors.mutedForeground }]}>
-          {formatDateBR(today)}
-        </Text>
+        <View style={s.headerTop}>
+          <MarechalImage
+            pose={
+              (mood === 'amazing' || mood === 'good'
+                ? 'sorrindo'
+                : mood === 'bad' || mood === 'terrible'
+                  ? 'triste'
+                  : 'reverencia') as MarechalPose
+            }
+            size={64}
+          />
+          <View style={s.headerText}>
+            <Text style={[s.headerTitle, { color: colors.foreground }]}>Diário</Text>
+            <Text style={[s.headerSub, { color: colors.mutedForeground }]}>
+              {formatDateBR(today)}
+            </Text>
+          </View>
+        </View>
       </View>
 
       <FlatList
@@ -95,7 +111,7 @@ export default function JournalScreen() {
         keyExtractor={(e) => e.id}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: Platform.OS === 'web' ? 34 : insets.bottom + 100 }}
+        contentContainerStyle={{ paddingBottom: Platform.OS === 'web' ? 110 : insets.bottom + 100 }}
         ListHeaderComponent={
           <>
             {/* Entrada de hoje */}
@@ -220,6 +236,8 @@ function EntryCard({
 const s = StyleSheet.create({
   root: { flex: 1 },
   header: { paddingHorizontal: 20, paddingBottom: 16, gap: 4 },
+  headerTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headerText: { flex: 1, gap: 4 },
   headerTitle: { fontSize: 26, fontFamily: 'Inter_700Bold' },
   headerSub: { fontSize: 14, fontFamily: 'Inter_400Regular' },
   todayCard: { margin: 16, borderRadius: 20, borderWidth: 1.5, padding: 16, gap: 14 },

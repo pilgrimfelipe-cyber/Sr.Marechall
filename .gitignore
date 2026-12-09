@@ -47,3 +47,18 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# environment files and secrets (keep checked-in examples only)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Android/iOS signing credentials
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+*.pem
+*.key

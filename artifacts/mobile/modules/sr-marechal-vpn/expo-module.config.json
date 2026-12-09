@@ -4,11 +4,7 @@
       "expo.modules.srmarechalvpn.SrMarechalVpnModule"
     ]
   },
-  "apple": {
-    "modules": []
-  },
   "platforms": [
-    "apple",
     "android"
   ]
 }

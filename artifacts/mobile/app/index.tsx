@@ -3,6 +3,7 @@ import { ActivityIndicator, Text, TouchableOpacity, View, StyleSheet } from 'rea
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth, useClerk, useUser } from '@clerk/expo';
 import { useColors } from '@/hooks/useColors';
+import { MarechalImage } from '@/components/MarechalImage';
 import { getAdminAccess } from '@workspace/api-client-react';
 import { isPrimaryAdminEmail, loadAccessBlock, recordAccessEntry } from '@/utils/adminAccess';
 
@@ -89,7 +90,13 @@ export default function EntryScreen() {
     );
   }
 
-  return <View style={[s.center, { backgroundColor: colors.background }]}><ActivityIndicator color={colors.primary} size="large" /></View>;
+  return (
+    <View style={[s.center, { backgroundColor: colors.background }]}>
+      <MarechalImage pose="novoAcenando" size={150} />
+      <Text style={[s.title, { color: colors.foreground }]}>Sr.Marechal</Text>
+      <ActivityIndicator color={colors.primary} size="large" />
+    </View>
+  );
 }
 
 const s = StyleSheet.create({
