@@ -1,7 +1,7 @@
 {
   "android": {
     "modules": [
-      "expo.modules.srmarechalvpn.SrMarechalVpnPackage"
+      "expo.modules.srmarechalvpn.SrMarechalVpnModule"
     ]
   },
   "apple": {

@@ -24,7 +24,6 @@
     "orientation": "portrait",
     "owner": "felipepilgrim12",
     "extra": {
-      "router": {},
       "eas": {
         "projectId": "f938d594-67a8-4baa-9d28-e031272cc993"
       }
