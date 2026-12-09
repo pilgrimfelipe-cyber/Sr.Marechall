@@ -1,1 +1,43 @@
-{"build":{"development":{"android":{"buildType":"apk"},"distribution":"internal","env":{"EXPO_PUBLIC_AI_ENABLED":"false","EXPO_PUBLIC_SRMARECHAL_ADMIN_EMAIL":"corretorfelipeke@gmail.com"}},"preview":{"android":{"buildType":"apk"},"distribution":"internal","env":{"EXPO_PUBLIC_AI_ENABLED":"false","EXPO_PUBLIC_SRMARECHAL_ADMIN_EMAIL":"corretorfelipeke@gmail.com"}},"production":{"android":{"buildType":"app-bundle"},"autoIncrement":true,"env":{"EXPO_PUBLIC_AI_ENABLED":"false","EXPO_PUBLIC_SRMARECHAL_ADMIN_EMAIL":"corretorfelipeke@gmail.com"}}},"cli":{"version":">= 16.0.0"},"submit":{"production":{}}}
+{
+  "build": {
+    "development": {
+      "android": {
+        "buildType": "apk"
+      },
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_AI_ENABLED": "false",
+        "EXPO_PUBLIC_SRMARECHAL_ADMIN_EMAIL": "corretorfelipeke@gmail.com",
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_YXdha2UtbWFtbWFsLTU0NjYuY2xlcmsuYWNjb3VudHMuZGV2JA"
+      }
+    },
+    "preview": {
+      "android": {
+        "buildType": "apk"
+      },
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_AI_ENABLED": "false",
+        "EXPO_PUBLIC_SRMARECHAL_ADMIN_EMAIL": "corretorfelipeke@gmail.com",
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_YXdha2UtbWFtbWFsLTU0NjYuY2xlcmsuYWNjb3VudHMuZGV2JA"
+      }
+    },
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_AI_ENABLED": "false",
+        "EXPO_PUBLIC_SRMARECHAL_ADMIN_EMAIL": "corretorfelipeke@gmail.com",
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_YXdha2UtbWFtbWFsLTU0NjYuY2xlcmsuYWNjb3VudHMuZGV2JA"
+      }
+    }
+  },
+  "cli": {
+    "version": ">= 16.0.0"
+  },
+  "submit": {
+    "production": {}
+  }
+}

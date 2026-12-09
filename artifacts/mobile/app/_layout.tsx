@@ -18,6 +18,7 @@ import {
 } from '@expo-google-fonts/inter';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { Text, View } from 'react-native';
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
@@ -74,6 +75,23 @@ export default function RootLayout() {
   }, [fontsLoaded, fontError]);
 
   if (!fontsLoaded && !fontError) return null;
+
+  // Sem chave pública do Clerk o ClerkProvider derruba o app na abertura.
+  // Mostra um aviso em vez de fechar; com a chave presente nada muda.
+  if (!clerkPublishableKey) {
+    return (
+      <SafeAreaProvider>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#07070F' }}>
+          <Text style={{ color: '#EDEEFF', fontSize: 18, fontWeight: '700', textAlign: 'center' }}>
+            Sr.Marechal
+          </Text>
+          <Text style={{ color: '#EDEEFF', fontSize: 15, textAlign: 'center', marginTop: 12 }}>
+            A chave pública do Clerk não foi configurada neste build. Reinstale uma versão com a chave configurada.
+          </Text>
+        </View>
+      </SafeAreaProvider>
+    );
+  }
 
   return (
     <ClerkProvider
