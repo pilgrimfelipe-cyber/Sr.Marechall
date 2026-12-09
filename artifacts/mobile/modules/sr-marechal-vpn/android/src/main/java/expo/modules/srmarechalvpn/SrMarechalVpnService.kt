@@ -133,7 +133,6 @@ class SrMarechalVpnService : VpnService() {
     @Volatile var currentLevel: String = "mid"
       private set
     @Volatile var currentSafeSearch: Boolean = true
-      private set
     /** Palavras-chave bloqueadas em vigor (padrão + as do usuário). */
     @Volatile var currentKeywords: Set<String> = Blocklist.DEFAULT_BLOCKED_KEYWORDS
       private set
