@@ -6,12 +6,23 @@
  * - o serviço SrMarechalVpnService (o código Kotlin vive no módulo local
  *   `modules/sr-marechal-vpn`, autolinkado pelo Expo).
  *
+ * Injeta também no app/build.gradle gerado:
+ * - exclusão de 'META-INF/versions/9/OSGI-INF/MANIFEST.MF' no bloco
+ *   packagingOptions.resources — OkHttp 5.x (logging-interceptor) e jspecify
+ *   embarcam o mesmo arquivo e, sem a exclusão, o
+ *   :app:mergeReleaseJavaResource falha com "2 files found with path ...".
+ *
  * A VPN é LOCAL: intercepta apenas DNS (UDP/53) no aparelho, não envia
  * tráfego para servidor externo e não descriptografa HTTPS.
  */
-const { withAndroidManifest } = require('@expo/config-plugins');
+const { withAndroidManifest, withAppBuildGradle } = require('@expo/config-plugins');
 
 const VPN_SERVICE_NAME = 'expo.modules.srmarechalvpn.SrMarechalVpnService';
+
+// Arquivo duplicado em dois jars (OkHttp logging-interceptor 5.4.0 e jspecify
+// 1.0.0) que quebra o :app:mergeReleaseJavaResource. Excluir só ele, não o
+// META-INF inteiro — os demais metadados dos jars continuam empacotados.
+const DUPLICATE_RESOURCE_EXCLUDE = 'META-INF/versions/9/OSGI-INF/MANIFEST.MF';
 
 function ensureUsesPermission(manifest, name) {
   manifest.manifest['uses-permission'] = manifest.manifest['uses-permission'] || [];
@@ -30,7 +41,7 @@ function ensureUsesFeature(manifest, name, required) {
 }
 
 module.exports = function withSrMarechalVpn(config) {
-  return withAndroidManifest(config, (configWithManifest) => {
+  config = withAndroidManifest(config, (configWithManifest) => {
     const manifest = configWithManifest.modResults;
 
     ensureUsesPermission(manifest, 'android.permission.BIND_VPN_SERVICE');
@@ -79,5 +90,38 @@ module.exports = function withSrMarechalVpn(config) {
       });
     }
     return configWithManifest;
+  });
+
+  // Exclui o recurso duplicado no bloco packagingOptions do app/build.gradle
+  // gerado (o template do Expo SDK 54 / AGP 8.x já traz um bloco
+  // `packagingOptions { jniLibs { ... } }`; acrescentamos `resources` nele).
+  return withAppBuildGradle(config, (configWithGradle) => {
+    const contents = configWithGradle.modResults.contents;
+
+    // Idempotente: o prebuild pode rodar várias vezes sobre o mesmo android/.
+    if (contents.includes(DUPLICATE_RESOURCE_EXCLUDE)) {
+      return configWithGradle;
+    }
+
+    const anchor = '    packagingOptions {\n';
+    const anchorIndex = contents.indexOf(anchor);
+    if (anchorIndex === -1) {
+      throw new Error(
+        '[with-sr-marechal-vpn] Bloco `packagingOptions` não encontrado em android/app/build.gradle; ' +
+          'não foi possível excluir o recurso duplicado ' + DUPLICATE_RESOURCE_EXCLUDE + '.',
+      );
+    }
+
+    const insertion =
+      '        resources {\n' +
+      '            // OkHttp 5.x (logging-interceptor) e jspecify embarcam o mesmo\n' +
+      "            // META-INF/versions/9/OSGI-INF/MANIFEST.MF; sem esta exclusão o\n" +
+      '            // :app:mergeReleaseJavaResource falha com "2 files found with path ...".\n' +
+      "            excludes += '" + DUPLICATE_RESOURCE_EXCLUDE + "'\n" +
+      '        }\n';
+    const insertAt = anchorIndex + anchor.length;
+    configWithGradle.modResults.contents =
+      contents.slice(0, insertAt) + insertion + contents.slice(insertAt);
+    return configWithGradle;
   });
 };
