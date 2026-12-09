@@ -1,5 +1,6 @@
 package expo.modules.srmarechalvpn
 
+import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -67,6 +68,41 @@ object Dns {
     return out.array()
   }
 
+  /**
+   * Valida uma resposta recebida do upstream antes de devolvê-la ao solicitante:
+   * - veio do endereço do upstream esperado, na porta 53;
+   * - tem o mesmo transaction ID da consulta enviada;
+   * - tem o bit QR (é uma resposta, não uma consulta);
+   * - tem exatamente 1 pergunta, idêntica à pergunta enviada.
+   * Qualquer divergência descarta a resposta (ela não é devolvida ao
+   * solicitante). Isso impede que uma resposta falsificada, de outro
+   * remetente ou de outra consulta seja entregue ao sistema.
+   */
+  fun isValidUpstreamResponse(
+    response: ByteArray,
+    responseAddress: InetAddress,
+    responsePort: Int,
+    expectedAddress: InetAddress,
+    query: Query,
+    requestPayload: ByteArray,
+  ): Boolean {
+    if (responsePort != 53) return false
+    if (responseAddress != expectedAddress) return false
+    if (response.size < 12) return false
+    val buffer = ByteBuffer.wrap(response).order(ByteOrder.BIG_ENDIAN)
+    val transactionId = buffer.short.toInt() and 0xFFFF
+    if (transactionId != query.transactionId) return false
+    val flags = buffer.short.toInt() and 0xFFFF
+    if (flags and 0x8000 == 0) return false // QR=0: não é uma resposta
+    val qdCount = buffer.short.toInt() and 0xFFFF
+    if (qdCount != 1) return false
+    if (12 + query.questionLength > response.size) return false
+    if (12 + query.questionLength > requestPayload.size) return false
+    val responseQuestion = response.copyOfRange(12, 12 + query.questionLength)
+    val requestQuestion = requestPayload.copyOfRange(12, 12 + query.questionLength)
+    return responseQuestion.contentEquals(requestQuestion)
+  }
+
   /** Soma de verificação do cabeçalho IPv4 (RFC 791). */
   fun ipChecksum(header: ByteArray, length: Int): Int {
     var sum = 0
@@ -89,8 +125,13 @@ object Dns {
   fun buildUdpReply(request: ByteArray, dnsPayload: ByteArray): ByteArray? {
     if (request.size < 28) return null
     val ihl = (request[0].toInt() and 0x0F) * 4
-    if (ihl < 20 || request.size < ihl + 8) return null
-    val totalLength = ihl + 8 + dnsPayload.size
+    // O cabeçalho IPv4 de saída tem sempre 20 bytes (sem opções). O
+    // comprimento total precisa usar esse tamanho real: usar o IHL original
+    // aqui inflaria o campo quando o pacote de entrada trouxesse opções IP
+    // (o buffer ficaria maior que o conteúdo real). Pacotes com IHL != 5
+    // (20 bytes) são rejeitados explicitamente.
+    if (ihl != 20 || request.size < ihl + 8) return null
+    val totalLength = 20 + 8 + dnsPayload.size
     val out = ByteArray(totalLength)
     // Cabeçalho IPv4 (20 bytes).
     out[0] = 0x45

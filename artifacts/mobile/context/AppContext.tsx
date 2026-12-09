@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as FileSystem from 'expo-file-system/legacy';
 import { shiftDateKey, toLocalDateKey } from '@/utils/locale';
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
@@ -739,7 +740,19 @@ export function AppContextProvider({ children, storageScope = 'guest' }: { child
 
   const getEvidenceForHabit = useCallback((habitId: string) => habitEvidence.filter(e => e.habitId === habitId), [habitEvidence]);
 
-  const deleteEvidence = useCallback((id: string) => setEvidence(prev => prev.filter(e => e.id !== id)), []);
+  const deleteEvidence = useCallback((id: string) => {
+    const target = habitEvidence.find(e => e.id === id);
+    setEvidence(prev => prev.filter(e => e.id !== id));
+    if (!target) return;
+    // Apaga também o arquivo físico copiado para o armazenamento do app:
+    // antes, só o registro sumia e o anexo ficava órfão em disco. A falha
+    // ao apagar o arquivo (ex.: já removido) não trava a exclusão do
+    // registro. photoUri e fileUri apontam para o mesmo arquivo salvo.
+    for (const uri of [target.fileUri, target.photoUri]) {
+      if (!uri) continue;
+      void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+    }
+  }, [habitEvidence]);
 
   // ── Ops base de conhecimento ──────────────────────────────────────────────
   const addKnowledgeItem = useCallback((item: Omit<KnowledgeItem, 'id' | 'createdAt'>) => {

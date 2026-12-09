@@ -18,8 +18,6 @@ export interface PersonalRecordInput {
   /** @maxLength 5000 */
   description?: string;
   date?: Date;
-  /** @pattern ^\d{1,10}(?:\.\d{1,2})?$ */
-  amount?: string;
   /** @maxLength 80 */
   category?: string;
   status?: PersonalRecordStatus;

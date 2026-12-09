@@ -8,6 +8,6 @@ import expo.modules.kotlin.modules.Module
  * Referenciado em `expo-module.config.json` (android.modules).
  */
 class SrMarechalVpnPackage : ModulesProvider {
-  override fun getModules(): List<Class<out Module>> =
+  override fun getModulesList(): List<Class<out Module>> =
     listOf(SrMarechalVpnModule::class.java)
 }

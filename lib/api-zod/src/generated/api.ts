@@ -57,7 +57,6 @@ export const listPersonalRecordsResponseRecordsItemOneTitleMax = 160;
 
 export const listPersonalRecordsResponseRecordsItemOneDescriptionMax = 5000;
 
-export const listPersonalRecordsResponseRecordsItemOneAmountRegExp = new RegExp('^\\d{1,10}(?:\\.\\d{1,2})?$');
 export const listPersonalRecordsResponseRecordsItemOneCategoryMax = 80;
 
 export const listPersonalRecordsResponseRecordsItemOneParentIdMax = 80;
@@ -78,7 +77,6 @@ export const ListPersonalRecordsResponse = zod.object({
   "title": zod.string().min(1).max(listPersonalRecordsResponseRecordsItemOneTitleMax),
   "description": zod.string().max(listPersonalRecordsResponseRecordsItemOneDescriptionMax).optional(),
   "date": zod.coerce.date().optional(),
-  "amount": zod.string().regex(listPersonalRecordsResponseRecordsItemOneAmountRegExp).optional(),
   "category": zod.string().max(listPersonalRecordsResponseRecordsItemOneCategoryMax).optional(),
   "status": zod.enum(['open', 'done', 'cancelled']).optional(),
   "parentId": zod.string().max(listPersonalRecordsResponseRecordsItemOneParentIdMax).optional(),
@@ -101,7 +99,6 @@ export const createPersonalRecordBodyTitleMax = 160;
 
 export const createPersonalRecordBodyDescriptionMax = 5000;
 
-export const createPersonalRecordBodyAmountRegExp = new RegExp('^\\d{1,10}(?:\\.\\d{1,2})?$');
 export const createPersonalRecordBodyCategoryMax = 80;
 
 export const createPersonalRecordBodyParentIdMax = 80;
@@ -121,7 +118,6 @@ export const CreatePersonalRecordBody = zod.object({
   "title": zod.string().min(1).max(createPersonalRecordBodyTitleMax),
   "description": zod.string().max(createPersonalRecordBodyDescriptionMax).optional(),
   "date": zod.coerce.date().optional(),
-  "amount": zod.string().regex(createPersonalRecordBodyAmountRegExp).optional(),
   "category": zod.string().max(createPersonalRecordBodyCategoryMax).optional(),
   "status": zod.enum(['open', 'done', 'cancelled']).optional(),
   "parentId": zod.string().max(createPersonalRecordBodyParentIdMax).optional(),
@@ -134,7 +130,6 @@ export const createPersonalRecordResponseOneTitleMax = 160;
 
 export const createPersonalRecordResponseOneDescriptionMax = 5000;
 
-export const createPersonalRecordResponseOneAmountRegExp = new RegExp('^\\d{1,10}(?:\\.\\d{1,2})?$');
 export const createPersonalRecordResponseOneCategoryMax = 80;
 
 export const createPersonalRecordResponseOneParentIdMax = 80;
@@ -154,7 +149,6 @@ export const CreatePersonalRecordResponse = zod.object({
   "title": zod.string().min(1).max(createPersonalRecordResponseOneTitleMax),
   "description": zod.string().max(createPersonalRecordResponseOneDescriptionMax).optional(),
   "date": zod.coerce.date().optional(),
-  "amount": zod.string().regex(createPersonalRecordResponseOneAmountRegExp).optional(),
   "category": zod.string().max(createPersonalRecordResponseOneCategoryMax).optional(),
   "status": zod.enum(['open', 'done', 'cancelled']).optional(),
   "parentId": zod.string().max(createPersonalRecordResponseOneParentIdMax).optional(),
@@ -180,7 +174,6 @@ export const updatePersonalRecordBodyTitleMax = 160;
 
 export const updatePersonalRecordBodyDescriptionMax = 5000;
 
-export const updatePersonalRecordBodyAmountRegExp = new RegExp('^\\d{1,10}(?:\\.\\d{1,2})?$');
 export const updatePersonalRecordBodyCategoryMax = 80;
 
 export const updatePersonalRecordBodyParentIdMax = 80;
@@ -200,7 +193,6 @@ export const UpdatePersonalRecordBody = zod.object({
   "title": zod.string().min(1).max(updatePersonalRecordBodyTitleMax).optional(),
   "description": zod.string().max(updatePersonalRecordBodyDescriptionMax).optional(),
   "date": zod.coerce.date().nullish(),
-  "amount": zod.string().regex(updatePersonalRecordBodyAmountRegExp).optional(),
   "category": zod.string().max(updatePersonalRecordBodyCategoryMax).optional(),
   "status": zod.enum(['open', 'done', 'cancelled']).optional(),
   "parentId": zod.string().max(updatePersonalRecordBodyParentIdMax).optional(),
@@ -213,7 +205,6 @@ export const updatePersonalRecordResponseOneTitleMax = 160;
 
 export const updatePersonalRecordResponseOneDescriptionMax = 5000;
 
-export const updatePersonalRecordResponseOneAmountRegExp = new RegExp('^\\d{1,10}(?:\\.\\d{1,2})?$');
 export const updatePersonalRecordResponseOneCategoryMax = 80;
 
 export const updatePersonalRecordResponseOneParentIdMax = 80;
@@ -233,7 +224,6 @@ export const UpdatePersonalRecordResponse = zod.object({
   "title": zod.string().min(1).max(updatePersonalRecordResponseOneTitleMax),
   "description": zod.string().max(updatePersonalRecordResponseOneDescriptionMax).optional(),
   "date": zod.coerce.date().optional(),
-  "amount": zod.string().regex(updatePersonalRecordResponseOneAmountRegExp).optional(),
   "category": zod.string().max(updatePersonalRecordResponseOneCategoryMax).optional(),
   "status": zod.enum(['open', 'done', 'cancelled']).optional(),
   "parentId": zod.string().max(updatePersonalRecordResponseOneParentIdMax).optional(),

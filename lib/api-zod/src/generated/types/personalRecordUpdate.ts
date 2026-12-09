@@ -19,8 +19,6 @@ export interface PersonalRecordUpdate {
   description?: string;
   /** @nullable */
   date?: Date | null;
-  /** @pattern ^\d{1,10}(?:\.\d{1,2})?$ */
-  amount?: string;
   /** @maxLength 80 */
   category?: string;
   status?: PersonalRecordStatus;

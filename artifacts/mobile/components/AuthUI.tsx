@@ -33,7 +33,7 @@ export function AuthShell({
       <View style={[ui.logo, { backgroundColor: colors.primary + '20', borderColor: colors.primary + '40' }]}>
         <Ionicons name="sparkles" size={27} color={colors.primary} />
       </View>
-      <Text style={[ui.brand, { color: colors.foreground }]}>PureMind</Text>
+      <Text style={[ui.brand, { color: colors.foreground }]}>Sr.Marechal</Text>
       <Text style={[ui.title, { color: colors.foreground }]}>{title}</Text>
       <Text style={[ui.subtitle, { color: colors.mutedForeground }]}>{subtitle}</Text>
       <View style={[ui.card, { backgroundColor: colors.card, borderColor: colors.border }]}>{children}</View>

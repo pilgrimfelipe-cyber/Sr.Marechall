@@ -9,6 +9,23 @@ const router = Router();
 const requestWindows = new Map<string, { count: number; expiresAt: number }>();
 const RATE_WINDOW_MS = 60_000;
 
+// A IA está desligada por decisão do projeto. As rotas de IA só respondem
+// quando AI_ENABLED=true e há chave da OpenAI configurada; sem isso, a
+// requisição é rejeitada com 503 em vez de chegar ao provedor. Isso protege
+// o servidor mesmo que um cliente antigo tente chamar a IA com a flag
+// do app desligada.
+function isAiEnabled(): boolean {
+  return process.env["AI_ENABLED"] === "true" && Boolean(process.env["OPENAI_API_KEY"]);
+}
+
+function requireAiEnabled(req: Request, res: Response, next: NextFunction) {
+  if (!isAiEnabled()) {
+    res.status(503).json({ error: "A IA está desativada neste servidor." });
+    return;
+  }
+  next();
+}
+
 function limitAiRequests(scope: string, maxRequests: number) {
   return (req: Request, res: Response, next: NextFunction) => {
     const userId = getAuth(req).userId;
@@ -50,7 +67,7 @@ function getClient() {
   return new OpenAI({ apiKey });
 }
 
-router.post("/ai/chat", requireUser, limitAiRequests("chat", 15), async (req, res) => {
+router.post("/ai/chat", requireUser, requireAiEnabled, limitAiRequests("chat", 15), async (req, res) => {
   const requestBody =
     req.body && typeof req.body === "object" && !Array.isArray(req.body)
       ? req.body
@@ -150,7 +167,7 @@ router.post("/ai/chat", requireUser, limitAiRequests("chat", 15), async (req, re
   }
 });
 
-router.post("/ai/analyze-image", requireUser, limitAiRequests("image", 5), async (req, res) => {
+router.post("/ai/analyze-image", requireUser, requireAiEnabled, limitAiRequests("image", 5), async (req, res) => {
   const requestBody =
     req.body && typeof req.body === "object" && !Array.isArray(req.body)
       ? req.body

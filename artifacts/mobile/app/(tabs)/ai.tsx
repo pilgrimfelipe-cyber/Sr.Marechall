@@ -45,6 +45,12 @@ const BOAS_VINDAS: Message = {
   timestamp: new Date().toISOString(),
 };
 
+// A IA está desligada neste APK de teste: sem EXPO_PUBLIC_AI_ENABLED=true,
+// a tela não deve buscar registros nem chamar o servidor de IA.
+const AI_ENABLED = process.env['EXPO_PUBLIC_AI_ENABLED'] === 'true';
+const AI_DISABLED_MESSAGE =
+  'A IA está desligada neste APK de teste. Para ligar, configure EXPO_PUBLIC_DOMAIN e EXPO_PUBLIC_AI_ENABLED=true no build.';
+
 // ─── Tela ─────────────────────────────────────────────────────────────────────
 
 export default function AIScreen() {
@@ -63,8 +69,12 @@ export default function AIScreen() {
   const loadedStorageKeyRef = useRef<string | null>(null);
   const storageKey = `@pm/accounts/${encodeURIComponent(userId ?? 'signed-out')}/ai_messages`;
   const shareContext = Boolean(profile.aiContextSharingEnabled);
+  const domain = process.env['EXPO_PUBLIC_DOMAIN'] ?? '';
+  const aiUnavailable = !AI_ENABLED || !domain;
   const personalRecordsQuery = useListPersonalRecords(undefined, {
-    query: { enabled: shareContext, queryKey: getListPersonalRecordsQueryKey() },
+    // Com a IA desligada, não há motivo para buscar registros pessoais:
+    // a busca só existe para montar o contexto enviado à IA.
+    query: { enabled: AI_ENABLED && shareContext, queryKey: getListPersonalRecordsQueryKey() },
   });
 
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
@@ -147,7 +157,6 @@ export default function AIScreen() {
     let assistantContent = '';
 
     try {
-      const domain = process.env['EXPO_PUBLIC_DOMAIN'] ?? '';
       const token = await getToken();
       const chatMessages = conversationForRequest.map((m) => ({ role: m.role, content: m.content }));
       const context = shareContext
@@ -157,8 +166,8 @@ export default function AIScreen() {
             .slice(0, 12_000)
         : undefined;
 
-      if (process.env['EXPO_PUBLIC_AI_ENABLED'] !== 'true' || !domain) {
-        assistantContent = 'A IA está desligada neste APK de teste. Para ligar, configure EXPO_PUBLIC_DOMAIN e EXPO_PUBLIC_AI_ENABLED=true no build.';
+      if (!AI_ENABLED || !domain) {
+        assistantContent = AI_DISABLED_MESSAGE;
         setMessages((prev) =>
           prev.map((m) => (m.id === asstId ? { ...m, content: assistantContent } : m)),
         );
@@ -256,6 +265,7 @@ export default function AIScreen() {
     buildRecordsContext,
     personalRecordsQuery.data?.records,
     protectionSettings.filterContent,
+    domain,
   ]);
 
   const handleSend = useCallback(() => {
@@ -305,6 +315,12 @@ export default function AIScreen() {
       </View>
 
       <KeyboardAvoidingView behavior="padding" style={s.flex} keyboardVerticalOffset={0}>
+        {aiUnavailable && (
+          <View style={[s.aiOffBanner, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+            <Ionicons name="information-circle-outline" size={17} color={colors.mutedForeground} />
+            <Text style={[s.aiOffText, { color: colors.mutedForeground }]}>{AI_DISABLED_MESSAGE}</Text>
+          </View>
+        )}
         <View style={[s.privacyCard, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
           <View style={s.privacyText}>
             <Text style={[s.privacyTitle, { color: colors.foreground }]}>Contexto pessoal para a IA</Text>
@@ -435,6 +451,8 @@ const s = StyleSheet.create({
   avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   headerTitle: { fontSize: 16, fontFamily: 'Inter_600SemiBold' },
   headerSub: { fontSize: 12, fontFamily: 'Inter_400Regular', marginTop: 1 },
+  aiOffBanner: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1 },
+  aiOffText: { flex: 1, fontSize: 12, fontFamily: 'Inter_400Regular', lineHeight: 17 },
   privacyCard: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1 },
   privacyText: { flex: 1, gap: 3 },
   privacyTitle: { fontSize: 13, fontFamily: 'Inter_600SemiBold' },

@@ -8,12 +8,16 @@ import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Haptics from 'expo-haptics';
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { useAuth } from '@clerk/expo';
 import { formatDateBR } from '@/utils/locale';
 import { analyzeAiImage } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
 import { useApp, Habit } from '@/context/AppContext';
+
+// A IA está desligada neste APK de teste: sem EXPO_PUBLIC_AI_ENABLED=true,
+// nenhuma chamada de IA pode ser disparada a partir desta tela.
+const AI_ENABLED = process.env['EXPO_PUBLIC_AI_ENABLED'] === 'true';
 
 interface Props {
   visible: boolean;
@@ -118,7 +122,12 @@ export function EvidenceModal({ visible, habit, onClose }: Props) {
       let storedUri = fileUri;
       if (fileUri && FileSystem.documentDirectory) {
         const directory = `${FileSystem.documentDirectory}puremind-evidencias/`;
-        await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+        // Criação idempotente: makeDirectoryAsync em todo salvamento falhava
+        // quando a pasta já existia; verifica antes de criar.
+        const dirInfo = await FileSystem.getInfoAsync(directory);
+        if (!dirInfo.exists) {
+          await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+        }
         const safeName = `${Date.now()}-${(fileName ?? 'anexo').replace(/[^a-zA-Z0-9._-]/g, '_')}`;
         storedUri = `${directory}${safeName}`;
         await FileSystem.copyAsync({ from: fileUri, to: storedUri });
@@ -152,7 +161,37 @@ export function EvidenceModal({ visible, habit, onClose }: Props) {
     setTab('add');
   };
 
+  const removePhoto = () => {
+    // A foto é o próprio anexo do rascunho: remover só a prévia (photoUri)
+    // deixava fileUri/fileName/mimeType para trás e o arquivo era salvo
+    // mesmo assim. Limpa o anexo inteiro, incluindo análise gerada dele.
+    setPhotoUri(undefined);
+    setFileUri(undefined);
+    setFileName(undefined);
+    setMimeType(undefined);
+    setAnalysis('');
+  };
+
+  const openAttachment = async (uri: string) => {
+    try {
+      // No Android, um file:// direto é bloqueado para outros apps: é preciso
+      // expor o arquivo como content:// via FileProvider antes de abrir.
+      const openUri = Platform.OS === 'android' ? await FileSystem.getContentUriAsync(uri) : uri;
+      await Linking.openURL(openUri);
+    } catch {
+      try {
+        await Linking.openURL(uri);
+      } catch {
+        Alert.alert('Não foi possível abrir o anexo');
+      }
+    }
+  };
+
   const analyzePhoto = async () => {
+    if (!AI_ENABLED) {
+      Alert.alert('IA desligada', 'A análise de imagem está desligada neste APK de teste.');
+      return;
+    }
     if (!photoUri || !mimeType?.startsWith('image/')) {
       Alert.alert('Escolha uma foto', 'A análise automática está disponível para imagens.');
       return;
@@ -240,7 +279,7 @@ export function EvidenceModal({ visible, habit, onClose }: Props) {
               {photoUri && (
                 <View style={s.previewWrap}>
                   <Image source={{ uri: photoUri }} style={s.preview} resizeMode="cover" />
-                  <TouchableOpacity style={[s.removePhoto, { backgroundColor: colors.destructive }]} onPress={() => setPhotoUri(undefined)}>
+                  <TouchableOpacity style={[s.removePhoto, { backgroundColor: colors.destructive }]} onPress={removePhoto}>
                     <Ionicons name="trash" size={14} color="#fff" />
                   </TouchableOpacity>
                 </View>
@@ -254,7 +293,7 @@ export function EvidenceModal({ visible, habit, onClose }: Props) {
                   </TouchableOpacity>
                 </View>
               )}
-              {photoUri && (
+              {photoUri && AI_ENABLED && (
                 <TouchableOpacity style={[s.analyzeBtn, { borderColor: colors.primary + '50' }]} onPress={analyzePhoto} disabled={analyzing}>
                   {analyzing ? <ActivityIndicator color={colors.primary} /> : <Ionicons name="sparkles-outline" size={17} color={colors.primary} />}
                   <Text style={[s.analyzeText, { color: colors.primary }]}>{analyzing ? 'Analisando imagem…' : 'Analisar imagem com a IA'}</Text>
@@ -310,7 +349,7 @@ export function EvidenceModal({ visible, habit, onClose }: Props) {
                     {ev.fileName && (
                       <TouchableOpacity
                         style={[s.filePreview, { backgroundColor: colors.muted }]}
-                        onPress={() => ev.fileUri && Linking.openURL(ev.fileUri).catch(() => Alert.alert('Não foi possível abrir o anexo'))}
+                        onPress={() => ev.fileUri && void openAttachment(ev.fileUri)}
                       >
                         <Ionicons name={ev.mimeType?.startsWith('audio/') ? 'musical-notes-outline' : ev.mimeType?.startsWith('video/') ? 'videocam-outline' : 'document-text-outline'} size={19} color={colors.primary} />
                         <Text style={[s.filePreviewText, { color: colors.foreground }]} numberOfLines={1}>{ev.fileName}</Text>

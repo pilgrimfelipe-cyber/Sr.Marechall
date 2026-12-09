@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getAuth } from "@clerk/express";
 import { CreatePersonalRecordBody, UpdatePersonalRecordBody } from "@workspace/api-zod";
 import { db, personalRecords } from "@workspace/db";
-import { and, desc, eq, ilike, or } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, not, or } from "drizzle-orm";
 import { Router, type Request } from "express";
 import { requireUser } from "../middlewares/auth";
 
@@ -15,7 +15,6 @@ function toApiRecord(record: typeof personalRecords.$inferSelect) {
     title: record.title,
     description: record.description,
     ...(record.date ? { date: record.date } : {}),
-    ...(record.amount ? { amount: record.amount } : {}),
     ...(record.category ? { category: record.category } : {}),
     status: record.status,
     ...(record.parentId ? { parentId: record.parentId } : {}),
@@ -40,11 +39,16 @@ function normalizeDate(value: Date | null | undefined): string | null {
   return value ? value.toISOString().slice(0, 10) : null;
 }
 
+// Tipos de registro do módulo financeiro removido. POST/PATCH já os
+// rejeitam; o GET também os exclui, para registros antigos não voltarem
+// a aparecer nas listagens nem no contexto da IA.
+const REMOVED_FINANCIAL_KINDS = ["finance_income", "finance_expense"];
+
 function isRemovedFinancialKind(kind: string): boolean {
   // O módulo financeiro foi removido do Sr.Marechal. Os tipos de registro
   // já não incluem esses valores, mas registros antigos ainda podem chegar
   // aqui — rejeitados de forma explícita em vez de aceitos em silêncio.
-  return kind === "finance_income" || kind === "finance_expense";
+  return REMOVED_FINANCIAL_KINDS.includes(kind);
 }
 
 async function hasValidParent(
@@ -76,7 +80,10 @@ router.get("/records", requireUser, async (req, res) => {
     return;
   }
 
-  const conditions = [eq(personalRecords.userId, userId)];
+  const conditions = [
+    eq(personalRecords.userId, userId),
+    not(inArray(personalRecords.kind, REMOVED_FINANCIAL_KINDS)),
+  ];
   if (kindValue) conditions.push(eq(personalRecords.kind, kindValue));
   if (queryValue) {
     const escapedQuery = queryValue.replace(/[\\%_]/g, "\\$&");
@@ -126,7 +133,6 @@ router.post("/records", requireUser, async (req, res) => {
       title: input.title.trim(),
       description: input.description?.trim() ?? "",
       date: normalizeDate(input.date),
-      amount: input.amount ?? null,
       category: input.category?.trim() || null,
       status: input.status ?? "open",
       parentId: input.parentId || null,
@@ -181,7 +187,6 @@ router.patch("/records/:id", requireUser, async (req, res) => {
   if (input.title !== undefined) updates.title = input.title.trim();
   if (input.description !== undefined) updates.description = input.description.trim();
   if (input.date !== undefined) updates.date = normalizeDate(input.date);
-  if (input.amount !== undefined) updates.amount = input.amount;
   if (input.category !== undefined) updates.category = input.category.trim() || null;
   if (input.status !== undefined) updates.status = input.status;
   if (input.parentId !== undefined) updates.parentId = input.parentId.trim() || null;

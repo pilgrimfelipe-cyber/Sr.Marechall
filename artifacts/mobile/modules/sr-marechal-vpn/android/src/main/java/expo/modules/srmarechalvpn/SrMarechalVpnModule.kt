@@ -109,11 +109,12 @@ class SrMarechalVpnModule : Module() {
     }
 
     AsyncFunction("stopVpn") {
-      val context = appContext.reactContext ?: return@AsyncFunction
+      val context = appContext.reactContext ?: return@AsyncFunction null
       val intent = Intent(context, SrMarechalVpnService::class.java).apply {
         action = SrMarechalVpnService.ACTION_STOP
       }
       context.startService(intent)
+      null
     }
   }
 

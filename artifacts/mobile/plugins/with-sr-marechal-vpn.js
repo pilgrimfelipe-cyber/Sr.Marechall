@@ -11,7 +11,7 @@
  */
 const { withAndroidManifest } = require('@expo/config-plugins');
 
-const VPN_SERVICE_NAME = '.vpn.SrMarechalVpnService';
+const VPN_SERVICE_NAME = 'expo.modules.srmarechalvpn.SrMarechalVpnService';
 
 function ensureUsesPermission(manifest, name) {
   manifest.manifest['uses-permission'] = manifest.manifest['uses-permission'] || [];
@@ -54,12 +54,26 @@ module.exports = function withSrMarechalVpn(config) {
         $: {
           'android:name': VPN_SERVICE_NAME,
           'android:permission': 'android.permission.BIND_VPN_SERVICE',
-          'android:exported': 'false',
+          // O VpnService precisa ser exportado: o sistema (outro UID) faz o bind
+          // a ele através do intent-filter android.net.VpnService. A permissão
+          // BIND_VPN_SERVICE (só o sistema a detém) é o que protege o serviço.
+          // exported="false" com intent-filter é inválido a partir do Android 12.
+          'android:exported': 'true',
           'android:foregroundServiceType': 'specialUse',
         },
         'intent-filter': [
           {
             action: [{ $: { 'android:name': 'android.net.VpnService' } }],
+          },
+        ],
+        // Obrigatório (Android 14+) para foregroundServiceType="specialUse":
+        // declara o subtipo de uso especial do serviço em primeiro plano.
+        property: [
+          {
+            $: {
+              'android:name': 'android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE',
+              'android:value': 'Local DNS filtering for adult-content protection',
+            },
           },
         ],
       });

@@ -21,6 +21,7 @@ import {
 } from '@/context/VpnContext';
 import { ADULT_DOMAINS } from 'sr-marechal-vpn';
 import { ESSENTIAL_WHITELIST } from 'sr-marechal-vpn';
+import type { VpnLevel } from 'sr-marechal-vpn';
 
 function formatCountdown(until: number, now: number): string {
   const remaining = Math.max(0, until - now);
@@ -36,14 +37,23 @@ export default function ProtectionVpnScreen() {
   const [reflection, setReflection] = useState('');
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
+  // Nível pedido enquanto o Hard bloqueia a troca direta: o desbloqueio
+  // do Hard abaixo (reflexão/contato + 15 min) agenda a mudança.
+  const [desiredLevel, setDesiredLevel] = useState<VpnLevel | null>(null);
 
   useEffect(() => {
-    if (!vpn.pendingStopAt) return;
+    if (!vpn.pendingStopAt && !vpn.pendingLevelAt) return;
     const interval = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(interval);
-  }, [vpn.pendingStopAt]);
+  }, [vpn.pendingStopAt, vpn.pendingLevelAt]);
 
   const levelInfo = VPN_LEVELS.find((item) => item.key === vpn.level) ?? VPN_LEVELS[1];
+  const desiredLevelInfo = desiredLevel
+    ? (VPN_LEVELS.find((item) => item.key === desiredLevel) ?? VPN_LEVELS[1])
+    : null;
+  const pendingLevelInfo = vpn.pendingLevel
+    ? (VPN_LEVELS.find((item) => item.key === vpn.pendingLevel) ?? VPN_LEVELS[1])
+    : null;
 
   const handleToggle = () => {
     if (!vpn.supported) {
@@ -53,7 +63,7 @@ export default function ProtectionVpnScreen() {
       );
       return;
     }
-    if (vpn.running || vpn.enabled) {
+    if (vpn.running) {
       void handleRequestStop(false);
     } else {
       vpn.start();
@@ -84,6 +94,56 @@ export default function ProtectionVpnScreen() {
         Alert.alert(
           'Desligamento agendado',
           `A VPN será desligada em ${Math.round(HARD_UNLOCK_DELAY_MS / 60000)} minutos. Se mudar de ideia, cancele aqui mesmo.`,
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLevelPress = (level: VpnLevel) => {
+    const result = vpn.setLevel(level);
+    if (!result.ok) {
+      // Baixar de Hard exige o desbloqueio do Hard: guarda o pedido e
+      // aponta para a seção de desbloqueio abaixo.
+      setDesiredLevel(level);
+      Alert.alert(
+        'Desbloqueio do Hard',
+        'Para baixar do nível Hard, complete o desbloqueio do Hard abaixo: escreva a reflexão de 500 caracteres ou use o contato de confiança. A mudança vale depois dos 15 minutos.',
+      );
+    }
+  };
+
+  /** Desbloqueio do Hard: desliga ou (com nível pedido) agenda a troca. */
+  const handleHardUnlock = async (useTrustedContact: boolean) => {
+    if (!desiredLevel) {
+      await handleRequestStop(useTrustedContact);
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await vpn.requestLevelChange(desiredLevel, reflection, useTrustedContact);
+      if (!result.ok) {
+        if (result.reason === 'reflection-too-short') {
+          Alert.alert(
+            'Reflexão curta demais',
+            `No nível Hard, escreva uma reflexão com pelo menos ${REFLECTION_MIN_CHARS} caracteres sobre o que está sentindo e o que vai fazer no lugar — ou use a aprovação do contato de confiança.`,
+          );
+        } else if (result.reason === 'no-trusted-contact') {
+          Alert.alert(
+            'Sem contato de confiança',
+            'Cadastre um contato de confiança na tela Proteção Digital para usar essa opção.',
+          );
+        }
+        return;
+      }
+      const label = desiredLevelInfo?.label ?? desiredLevel;
+      setDesiredLevel(null);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (result.delayedUntil) {
+        Alert.alert(
+          'Mudança de nível agendada',
+          `O nível muda para ${label} em ${Math.round(HARD_UNLOCK_DELAY_MS / 60000)} minutos. Se mudar de ideia, cancele aqui mesmo.`,
         );
       }
     } finally {
@@ -134,18 +194,22 @@ export default function ProtectionVpnScreen() {
               <Text style={[s.statusTitle, { color: colors.foreground }]}>
                 {vpn.pendingStopAt
                   ? 'Desligamento agendado'
-                  : vpn.running
-                    ? 'Protegido'
-                    : 'Desligado'}
+                  : vpn.pendingLevelAt
+                    ? 'Mudança de nível agendada'
+                    : vpn.running
+                      ? 'Protegido'
+                      : 'Desligado'}
               </Text>
               <Text style={[s.statusSubtitle, { color: colors.mutedForeground }]}>
                 {vpn.pendingStopAt
                   ? `A VPN desliga em ${formatCountdown(vpn.pendingStopAt, now)}`
-                  : `${levelInfo.label} · ${ADULT_DOMAINS.length} domínios adultos bloqueados`}
+                  : vpn.pendingLevelAt
+                    ? `Muda para ${pendingLevelInfo?.label ?? ''} em ${formatCountdown(vpn.pendingLevelAt, now)}`
+                    : `${levelInfo.label} · ${ADULT_DOMAINS.length} domínios adultos bloqueados`}
               </Text>
             </View>
             <Switch
-              value={vpn.running || vpn.enabled}
+              value={vpn.running}
               onValueChange={handleToggle}
               disabled={!vpn.supported || busy || Boolean(vpn.pendingStopAt)}
               trackColor={{ false: colors.muted, true: colors.primary + '80' }}
@@ -163,6 +227,14 @@ export default function ProtectionVpnScreen() {
               <Text style={[s.cancelText, { color: colors.foreground }]}>Cancelar desligamento</Text>
             </TouchableOpacity>
           )}
+          {vpn.pendingLevelAt && (
+            <TouchableOpacity
+              style={[s.cancelButton, { backgroundColor: colors.muted }]}
+              onPress={vpn.cancelPendingLevelChange}
+            >
+              <Text style={[s.cancelText, { color: colors.foreground }]}>Cancelar mudança de nível</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         <Text style={[s.section, { color: colors.foreground }]}>Nível de proteção</Text>
@@ -178,7 +250,7 @@ export default function ProtectionVpnScreen() {
                   borderColor: selected ? colors.primary : colors.border,
                 },
               ]}
-              onPress={() => vpn.setLevel(item.key)}
+              onPress={() => handleLevelPress(item.key)}
             >
               <Text style={[s.levelTitle, { color: colors.foreground }]}>{item.label}</Text>
               <Text style={[s.levelDescription, { color: colors.mutedForeground }]}>{item.description}</Text>
@@ -190,6 +262,20 @@ export default function ProtectionVpnScreen() {
           <>
             <Text style={[s.section, { color: colors.foreground }]}>Para desligar no nível Hard</Text>
             <View style={[s.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              {desiredLevel && desiredLevelInfo && (
+                <>
+                  <Text style={[s.hint, { color: colors.foreground }]}>
+                    Você pediu para mudar para {desiredLevelInfo.label}. Complete o desbloqueio
+                    abaixo para agendar a mudança — ela vale depois dos 15 minutos.
+                  </Text>
+                  <TouchableOpacity
+                    style={[s.cancelButton, { backgroundColor: colors.muted }]}
+                    onPress={() => setDesiredLevel(null)}
+                  >
+                    <Text style={[s.cancelText, { color: colors.foreground }]}>Cancelar pedido de mudança de nível</Text>
+                  </TouchableOpacity>
+                </>
+              )}
               <Text style={[s.hint, { color: colors.mutedForeground }]}>
                 Escreva uma reflexão com pelo menos {REFLECTION_MIN_CHARS} caracteres sobre o que está
                 sentindo e o que vai fazer no lugar. Depois de enviar, a VPN desliga em 15 minutos.
@@ -208,16 +294,18 @@ export default function ProtectionVpnScreen() {
               </Text>
               <TouchableOpacity
                 style={[s.actionButton, { backgroundColor: colors.primary }]}
-                onPress={() => void handleRequestStop(false)}
+                onPress={() => void handleHardUnlock(false)}
                 disabled={busy}
               >
                 <Text style={[s.actionText, { color: colors.primaryForeground }]}>
-                  Enviar reflexão e agendar desligamento
+                  {desiredLevel
+                    ? `Enviar reflexão e agendar mudança para ${desiredLevelInfo?.label ?? ''}`
+                    : 'Enviar reflexão e agendar desligamento'}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[s.actionButton, { backgroundColor: colors.muted }]}
-                onPress={() => void handleRequestStop(true)}
+                onPress={() => void handleHardUnlock(true)}
                 disabled={busy || !vpn.trustedContactEmail}
               >
                 <Text style={[s.actionText, { color: colors.foreground }]}>
@@ -254,6 +342,11 @@ export default function ProtectionVpnScreen() {
             bloqueado não existe. Ela não envia sua navegação para nenhum servidor, não lê o conteúdo
             dos sites e não descriptografa HTTPS. Você pode desligá-la nas Configurações do Android ou
             desinstalar o app — nenhum bloqueio é 100% à prova de desinstalação sem gerenciamento corporativo.
+          </Text>
+          <Text style={[s.hint, { color: colors.mutedForeground }]}>
+            Depois de reiniciar o celular, abra o app para a proteção voltar: o Android não deixa o
+            app ligar a VPN sozinho após o reboot. O &ldquo;Always-on VPN&rdquo; é uma configuração que
+            você mesmo liga nas Configurações do Android, em Rede e internet → VPN → Sr.Marechal.
           </Text>
           <TouchableOpacity
             style={[s.linkButton]}

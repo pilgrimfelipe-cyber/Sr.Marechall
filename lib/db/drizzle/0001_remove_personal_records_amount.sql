@@ -1,0 +1,24 @@
+-- Migração 0001: remove a coluna financeira `amount` de `personal_records`.
+--
+-- Contexto (auditoria Sr.Marechal, item 5.2): o módulo financeiro foi removido
+-- do app, mas a coluna `amount` (numeric 12,2) e o campo `amount` da API
+-- continuavam existindo. Verificado que NENHUM tipo de registro legítimo
+-- usa `amount`: não há uso no app mobile, e o enum PersonalRecordKind do
+-- OpenAPI só tem task/project/event/discipline/study/health/memory. O campo
+-- foi removido do schema Drizzle, do OpenAPI e das rotas de registros, e os
+-- tipos gerados (orval) foram regenerados.
+--
+-- Aplicação: o projeto usa `drizzle-kit push` (sem pasta de migrations
+-- gerenciada), então aplique UMA das formas abaixo no banco de produção
+-- antes (ou junto) do deploy do servidor com o schema novo:
+--
+--   psql "$DATABASE_URL" -f lib/db/drizzle/0001_remove_personal_records_amount.sql
+--   # ou
+--   pnpm --filter @workspace/db push   (sincroniza o schema; pede confirmação)
+--
+-- O comando é idempotente (IF EXISTS) e irreversível: os valores antigos de
+-- `amount` são descartados. Não há backup automático — se for preciso
+-- preservar os valores históricos, exporte antes:
+--   psql "$DATABASE_URL" -c "COPY (SELECT id, user_id, kind, amount FROM personal_records WHERE amount IS NOT NULL) TO STDOUT WITH CSV HEADER" > amount-backup.csv
+
+ALTER TABLE "personal_records" DROP COLUMN IF EXISTS "amount";

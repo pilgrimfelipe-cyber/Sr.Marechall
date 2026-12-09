@@ -3,7 +3,6 @@ import {
   date,
   index,
   jsonb,
-  numeric,
   pgTable,
   text,
   timestamp,
@@ -18,7 +17,9 @@ export const personalRecords = pgTable(
     title: text("title").notNull(),
     description: text("description").notNull().default(""),
     date: date("record_date", { mode: "string" }),
-    amount: numeric("amount", { precision: 12, scale: 2 }),
+    // Sem coluna `amount`: o campo era exclusivo do módulo financeiro
+    // removido; nenhum tipo de registro legítimo o utiliza. Migração que
+    // remove a coluna do banco: lib/db/drizzle/0001_remove_personal_records_amount.sql
     category: text("category"),
     status: text("status").notNull().default("open"),
     parentId: text("parent_id"),

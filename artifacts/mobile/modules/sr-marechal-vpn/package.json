@@ -2,7 +2,7 @@
   "dependencies": {
     "expo-modules-core": "*"
   },
-  "description": "Módulo Expo local do Sr.Marechal: VPN local no Android que bloqueia sites adultos apenas no DNS, sem servidor externo e sem descriptografar HTTPS.",
+  "description": "Módulo Expo local do Sr.Marechal: VPN local no Android que bloqueia sites adultos apenas no DNS, sem servidor VPN remoto e sem descriptografar HTTPS. Consultas DNS permitidas são encaminhadas a resolvedores externos (Cloudflare/Google).",
   "devDependencies": {
     "expo-module-scripts": "*"
   },
